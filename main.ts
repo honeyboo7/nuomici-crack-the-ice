@@ -1,11 +1,16 @@
-// Crack the Ice, Sweep the Line — a curling game where heavy takeouts
-// fracture the sheet and the groove that remains bends every later stone
-// that crosses it, unless you spend a sweep to hold the line. Eight ends,
-// eight stones a side, four ice types rotating through the match, an AI
-// skip that searches real throws through the same physics. The game is
+// Crack the Ice, Sweep the Line — 4 Rival Skips · 4 Ice Types. A curling
+// game where heavy takeouts fracture the sheet and the groove that remains
+// bends every later stone that crosses it, unless you spend a sweep to
+// hold the line. Eight ends, eight stones a side, four ice types rotating
+// through the match, and a four-skip championship ladder whose rivals
+// price a fresh crack differently — the Wrecker smashes, the Surgeon
+// refuses to wound the ice — all searching real throws through the same
+// physics the player faces. The game is
 // this directory's game/ folder, plain static files a desktop browser
 // loads offline; this program copies game/ and screenshots/ to /output
 // and writes /output/dossier.json with the vendored make.fun library.
+//
+// Screenshots from three ladder matches: T1 Bruno (END 3) · T3 Sable (END 5) · T4 Vesper (END 7 & final).
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
