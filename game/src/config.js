@@ -9,7 +9,7 @@ export const HOUSE = { x: 1035, y: 380, r: 148 };
 export const HACK = { x: 150, y: 380 };
 export const HOG_X = 735;          // a stone that stops short of here is removed
 export const BACK_X = 1218;        // back board
-export const STONE_R = 29;
+export const STONE_R = 36;          // diameter 72px = 5.6% of frame width
 
 export const ENDS = 8;
 export const STONES_PER_END = 8;   // per team

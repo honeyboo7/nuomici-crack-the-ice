@@ -77,6 +77,13 @@ function drawSheet(g, state) {
   roundRect(g, SHEET.x, SHEET.y, SHEET.w, SHEET.h, 18);
   g.clip();
   g.drawImage(iceTexture(ice), SHEET.x, SHEET.y);
+  // Vignette: darkened sheet edges and a deep-blue rail so the bright ice
+  // and the glowing groove carry the contrast at thumbnail size.
+  const vig = g.createRadialGradient(W / 2, H / 2, 330, W / 2, H / 2, 860);
+  vig.addColorStop(0, 'rgba(10,30,55,0)');
+  vig.addColorStop(1, 'rgba(10,30,55,0.34)');
+  g.fillStyle = vig;
+  g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
 
   // House rings.
   const rings = [
@@ -108,10 +115,20 @@ function drawSheet(g, state) {
   g.textAlign = 'center';
   g.strokeStyle = ice.line; g.lineWidth = 3;
   line(g, HOUSE.x + HOUSE.r + 34, SHEET.y + 16, HOUSE.x + HOUSE.r + 34, SHEET.y + SHEET.h - 16);
-  // Hack footholds.
-  g.fillStyle = '#33506e';
-  roundRect(g, HACK.x - 34, HACK.y - 30, 16, 24, 5); g.fill();
-  roundRect(g, HACK.x - 34, HACK.y + 6, 16, 24, 5); g.fill();
+  // The hack: a steel plate with two rubber footholds, drawn as equipment
+  // rather than two stray dark blocks.
+  g.fillStyle = '#5b7186';
+  roundRect(g, HACK.x - 46, HACK.y - 44, 30, 88, 8); g.fill();
+  g.strokeStyle = 'rgba(18,40,63,0.6)'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = '#22384f';
+  roundRect(g, HACK.x - 40, HACK.y - 36, 18, 30, 5); g.fill();
+  roundRect(g, HACK.x - 40, HACK.y + 6, 18, 30, 5); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.55)';
+  for (const dy of [-36, 6]) for (let i = 0; i < 3; i++) g.fillRect(HACK.x - 37, HACK.y + dy + 5 + i * 9, 12, 3);
+  g.fillStyle = 'rgba(18,40,63,0.75)';
+  g.font = '800 13px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.fillText('HACK', HACK.x - 31, HACK.y - 56);
   // Stone racks in the left corners: stones still to throw this end.
   for (const [team, ry] of [['pink', SHEET.y + 44], ['blue', SHEET.y + SHEET.h - 44]]) {
     g.fillStyle = 'rgba(13,32,54,0.55)';
@@ -167,13 +184,13 @@ function drawCrack(g, c, now) {
   g.save();
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  trace(26, 'rgba(64,224,255,0.16)');
-  trace(17, 'rgba(8,58,84,0.88)');
-  trace(9, `rgba(64,224,255,${0.6 * pulse})`);
-  trace(3, 'rgba(240,253,255,0.95)');
+  trace(52, 'rgba(64,224,255,0.15)');
+  trace(34, 'rgba(8,58,84,0.90)');
+  trace(18, `rgba(64,224,255,${0.62 * pulse})`);
+  trace(7, 'rgba(240,253,255,0.95)');
   // Branch fractures feathering off the main groove.
   g.strokeStyle = 'rgba(8,58,84,0.55)';
-  g.lineWidth = 3;
+  g.lineWidth = 5;
   for (let i = 2; i < segs - 1; i += 3) {
     const p = pts[i];
     const side = i % 2 ? 1 : -1;
@@ -184,16 +201,29 @@ function drawCrack(g, c, now) {
     g.stroke();
   }
   // Subtle chevrons showing which way the groove bends a stone.
-  g.strokeStyle = 'rgba(234,252,255,0.6)';
-  g.lineWidth = 3.4;
-  for (let t = 0.3; t < 0.9; t += 0.3) {
+  g.strokeStyle = 'rgba(234,252,255,0.85)';
+  g.lineWidth = 6;
+  for (let t = 0.22; t < 0.95; t += 0.24) {
     const x = c.x1 + (c.x2 - c.x1) * t, y = c.y1 + (c.y2 - c.y1) * t;
     g.beginPath();
-    g.moveTo(x - ux * 7 - nx * 6, y - uy * 7 - ny * 6);
-    g.lineTo(x + ux * 7, y + uy * 7);
-    g.lineTo(x - ux * 7 + nx * 6, y - uy * 7 + ny * 6);
+    g.moveTo(x - ux * 13 - nx * 12, y - uy * 13 - ny * 12);
+    g.lineTo(x + ux * 13, y + uy * 13);
+    g.lineTo(x - ux * 13 + nx * 12, y - uy * 13 + ny * 12);
     g.stroke();
   }
+  // White impact star at the fracture point: this groove was struck here.
+  const mx = (c.x1 + c.x2) / 2, my = (c.y1 + c.y2) / 2;
+  g.strokeStyle = 'rgba(255,255,255,0.95)';
+  g.lineWidth = 4;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.4;
+    g.beginPath();
+    g.moveTo(mx + Math.cos(a) * 8, my + Math.sin(a) * 8);
+    g.lineTo(mx + Math.cos(a) * 26, my + Math.sin(a) * 26);
+    g.stroke();
+  }
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.arc(mx, my, 6, 0, Math.PI * 2); g.fill();
   g.restore();
 }
 
@@ -201,44 +231,61 @@ function drawTrail(g, stone) {
   if (stone.trail.length < 2) return;
   g.save();
   g.lineCap = 'round';
-  // Swept ice: a polished bright streak where the brushes have been.
-  for (let i = 1; i < stone.trail.length; i++) {
-    const a = stone.trail[i - 1], b = stone.trail[i];
-    const fade = i / stone.trail.length;
-    g.strokeStyle = b.swept
-      ? `rgba(255,255,255,${0.38 * fade})`
-      : `rgba(120,170,210,${0.22 * fade})`;
-    g.lineWidth = b.swept ? 21 : 11;
-    line(g, a.x, a.y, b.x, b.y);
+  g.lineJoin = 'round';
+  const boost = stone.trailBoost || 1;
+  const path = (pts) => {
+    g.beginPath();
+    g.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts.slice(1)) g.lineTo(p.x, p.y);
+    g.stroke();
+  };
+  // Unswept approach: a faint polished line.
+  const plain = stone.trail.filter((p) => !p.swept);
+  if (plain.length > 1) {
+    g.strokeStyle = 'rgba(120,170,210,0.28)';
+    g.lineWidth = 16 * boost;
+    path(plain);
+  }
+  // Swept ice: one continuous streak, cool-grey outline under a bright
+  // core so it keeps contrast against pale ice at thumbnail size.
+  const swept = stone.trail.filter((p) => p.swept);
+  if (swept.length > 1) {
+    g.strokeStyle = `rgba(70,105,140,${Math.min(0.6, 0.42 * boost)})`;
+    g.lineWidth = 46 * boost;
+    path(swept);
+    g.strokeStyle = `rgba(255,255,255,${Math.min(0.92, 0.68 * boost)})`;
+    g.lineWidth = 36 * boost;
+    path(swept);
   }
   g.restore();
 }
 
 function drawStone(g, s, now) {
   const team = TEAMS[s.team];
+  const R = STONE_R * (s.scale || 1);
   // Soft shadow from the one light source, up and to the left.
   g.fillStyle = 'rgba(18,40,63,0.30)';
   g.beginPath();
-  g.ellipse(s.x + 7, s.y + 11, STONE_R * 1.02, STONE_R * 0.82, 0, 0, Math.PI * 2);
+  g.ellipse(s.x + 8, s.y + 13, R * 1.02, R * 0.82, 0, 0, Math.PI * 2);
   g.fill();
-  const body = g.createRadialGradient(s.x - 9, s.y - 11, 4, s.x, s.y, STONE_R);
+  const body = g.createRadialGradient(s.x - 11, s.y - 13, 4, s.x, s.y, R);
   body.addColorStop(0, '#f2f5f7');
   body.addColorStop(0.55, '#c3ccd4');
   body.addColorStop(1, '#7e8b97');
   g.fillStyle = body;
-  g.beginPath(); g.arc(s.x, s.y, STONE_R, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(s.x, s.y, R, 0, Math.PI * 2); g.fill();
   // Team-colour rim so pink vs blue reads at thumbnail size.
   g.strokeStyle = team.main;
-  g.lineWidth = 7;
-  g.beginPath(); g.arc(s.x, s.y, STONE_R - 3.5, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 9;
+  g.beginPath(); g.arc(s.x, s.y, R - 4.5, 0, Math.PI * 2); g.stroke();
   g.strokeStyle = 'rgba(18,40,63,0.45)';
   g.lineWidth = 2;
-  g.beginPath(); g.arc(s.x, s.y, STONE_R, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(s.x, s.y, R, 0, Math.PI * 2); g.stroke();
   // Granite speckle.
   const rng = mulberry(s.id * 131);
   g.fillStyle = 'rgba(70,85,100,0.5)';
   for (let i = 0; i < 16; i++) {
-    const a = rng() * Math.PI * 2, r = rng() * (STONE_R - 6);
+    const a = rng() * Math.PI * 2, r = rng() * (R - 7);
     g.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, 2, 2);
   }
   // Handle in team colours, slowly turning with the stone's spin.
@@ -249,12 +296,12 @@ function drawStone(g, s, now) {
   g.strokeStyle = team.dark;
   g.lineWidth = 5;
   g.lineCap = 'round';
-  g.beginPath(); g.arc(0, 0, STONE_R * 0.46, Math.PI * 0.2, Math.PI * 0.8); g.stroke();
+  g.beginPath(); g.arc(0, 0, R * 0.46, Math.PI * 0.2, Math.PI * 0.8); g.stroke();
   g.fillStyle = team.main;
-  roundRect(g, -STONE_R * 0.55, -5.5, STONE_R * 1.1, 11, 5.5);
+  roundRect(g, -R * 0.55, -6.5, R * 1.1, 13, 6.5);
   g.fill();
   g.fillStyle = 'rgba(255,255,255,0.75)';
-  roundRect(g, -STONE_R * 0.55, -5.5, STONE_R * 1.1, 4.5, 2.5);
+  roundRect(g, -R * 0.55, -6.5, R * 1.1, 5.5, 2.5);
   g.fill();
   g.fillStyle = team.dark;
   g.beginPath(); g.arc(0, 0, 4.5, 0, Math.PI * 2); g.fill();
@@ -269,8 +316,8 @@ function drawSweepers(g, s, now, active) {
   const nx = -uy, ny = ux;
   for (const side of [-1, 1]) {
     const wob = Math.sin(now / 55 + side * 2.1) * (active ? 13 : 5);
-    const bx = s.x + ux * (STONE_R + 26) + nx * side * 30 + ux * wob * 0.4;
-    const by = s.y + uy * (STONE_R + 26) + ny * side * 30 + ny * wob;
+    const bx = s.x + ux * (STONE_R + 34) + nx * side * 38 + ux * wob * 0.4;
+    const by = s.y + uy * (STONE_R + 34) + ny * side * 38 + ny * wob;
     g.save();
     g.translate(bx, by);
     g.rotate(Math.atan2(uy, ux));
@@ -300,25 +347,54 @@ function drawForecast(g, f) {
   g.lineCap = 'round';
   g.strokeStyle = f.color;
   g.globalAlpha = f.active ? 0.95 : 0.92;
-  g.lineWidth = f.active ? 8 : 8.5;
-  g.setLineDash(f.dashed ? [22, 11] : []);
+  g.lineWidth = f.active ? 16 : 17;
+  g.setLineDash(f.dashed ? [30, 16] : []);
   g.beginPath();
   g.moveTo(f.pts[0].x, f.pts[0].y);
   for (const p of f.pts.slice(1)) g.lineTo(p.x, p.y);
   g.stroke();
   g.setLineDash([]);
   const end = f.pts[f.pts.length - 1];
-  g.fillStyle = f.color;
-  g.beginPath(); g.arc(end.x, end.y, f.active ? 11 : 9, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
-  const prev = f.pts[Math.max(0, f.pts.length - 4)];
-  const ang = Math.atan2(end.y - prev.y, end.x - prev.x);
-  g.beginPath();
-  g.moveTo(end.x + Math.cos(ang) * 24, end.y + Math.sin(ang) * 24);
-  g.lineTo(end.x + Math.cos(ang + 2.55) * 17, end.y + Math.sin(ang + 2.55) * 17);
-  g.lineTo(end.x + Math.cos(ang - 2.55) * 17, end.y + Math.sin(ang - 2.55) * 17);
-  g.closePath();
-  g.fill();
+  // Endpoint verdict: target rings + check where the swept line finishes,
+  // a red crossed ring where the bent line dies outside the house. Shape
+  // survives thumbnail size even when the label text does not.
+  if (f.verdict === 'good') {
+    for (const [r, col] of [[30, '#0e7490'], [21, '#ffffff'], [12, '#22d3ee']]) {
+      g.fillStyle = col;
+      g.beginPath(); g.arc(end.x, end.y, r, 0, Math.PI * 2); g.fill();
+    }
+    g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(end.x - 9, end.y + 1); g.lineTo(end.x - 3, end.y + 8); g.lineTo(end.x + 11, end.y - 8);
+    g.stroke();
+  } else if (f.verdict === 'bad') {
+    g.strokeStyle = '#e2483d'; g.lineWidth = 9;
+    g.beginPath(); g.arc(end.x, end.y, 24, 0, Math.PI * 2); g.stroke();
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(end.x - 13, end.y - 13); g.lineTo(end.x + 13, end.y + 13);
+    g.moveTo(end.x + 13, end.y - 13); g.lineTo(end.x - 13, end.y + 13);
+    g.stroke();
+  } else if (f.verdict === 'hold') {
+    // Line-held marker (no target rings): the swept line stays straight
+    // but does not finish on the button, so it must not borrow the
+    // cover's check-on-button symbol.
+    const prev = f.pts[Math.max(0, f.pts.length - 4)];
+    const ang = Math.atan2(end.y - prev.y, end.x - prev.x);
+    g.strokeStyle = '#0e7490'; g.lineWidth = 9; g.lineCap = 'round';
+    for (const back of [0, 26]) {
+      const cx = end.x - Math.cos(ang) * back, cy = end.y - Math.sin(ang) * back;
+      g.beginPath();
+      g.moveTo(cx - Math.cos(ang + 2.5) * 20, cy - Math.sin(ang + 2.5) * 20);
+      g.lineTo(cx, cy);
+      g.lineTo(cx - Math.cos(ang - 2.5) * 20, cy - Math.sin(ang - 2.5) * 20);
+      g.stroke();
+    }
+  } else {
+    g.fillStyle = f.color;
+    g.beginPath(); g.arc(end.x, end.y, 11, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
+  }
   g.restore();
 }
 
@@ -326,7 +402,7 @@ function drawForecastLabel(g, f) {
   if (!f.label || !f.pts || f.pts.length < 2) return;
   const mid = f.pts[Math.floor(f.pts.length * (f.labelAt ?? 0.62))];
   chip(g, mid.x, mid.y + (f.labelDy ?? -34), f.label,
-    f.active ? f.chipFill : 'rgba(120,72,4,0.92)', '#fff', 21);
+    f.active ? f.chipFill : 'rgba(120,72,4,0.94)', '#fff', 27);
 }
 
 function drawHud(g, state) {
@@ -341,6 +417,10 @@ function drawHud(g, state) {
   g.font = '700 15px system-ui, sans-serif';
   g.fillStyle = '#9fc6e6';
   g.fillText(state.ice.name, 30, 54);
+  if (state.rival) {
+    chip(g, 292, 32, `TIER ${state.tier}/4 · ${state.rival.name}`,
+      state.rival.color, '#fff', 17);
+  }
   // Score, centre.
   g.textAlign = 'center';
   g.font = '900 34px system-ui, sans-serif';
@@ -429,24 +509,42 @@ function drawTitle(g, state) {
   g.fillStyle = '#bfe3ff';
   g.fillText('Heavy takeouts fracture the sheet. Later stones bend on the crack —', W / 2, 336);
   g.fillText('sweep to hold your line. 8 ends · 8 stones a side · 4 ice types.', W / 2, 370);
-  chip(g, W / 2, 448, 'CLICK OR PRESS SPACE TO PLAY', '#c72c6b', '#fff', 22);
+  if (state.rivals) {
+    g.font = '900 19px system-ui, sans-serif';
+    g.fillStyle = '#ffd23e';
+    g.fillText('CHAMPIONSHIP LADDER — BEAT EACH SKIP TO CLIMB', W / 2, 408);
+    state.rivals.forEach((r, i) => {
+      const x = W / 2 - 330 + i * 220;
+      const unlocked = i < state.unlocked;
+      const current = i === state.tier - 1;
+      g.fillStyle = current ? r.color : 'rgba(159,198,230,0.25)';
+      roundRect(g, x - 92, 424, 184, 52, 12); g.fill();
+      if (current) { g.strokeStyle = '#ffd23e'; g.lineWidth = 3; g.stroke(); }
+      g.fillStyle = current ? '#fff' : '#9fc6e6';
+      g.font = '900 16px system-ui, sans-serif';
+      g.fillText(unlocked ? `${i + 1}. ${r.name}` : `${i + 1}. ???`, x, 442);
+      g.font = '700 12px system-ui, sans-serif';
+      g.fillText(unlocked ? r.style : 'LOCKED', x, 462);
+    });
+  }
+  chip(g, W / 2, 502, 'CLICK OR PRESS SPACE TO PLAY', '#c72c6b', '#fff', 22);
   // The four sheets, previewed.
   ICE_TYPES.forEach((ice, i) => {
     const x = W / 2 - 330 + i * 220;
     g.fillStyle = ice.iceDeep;
-    roundRect(g, x - 92, 512, 184, 74, 14); g.fill();
+    roundRect(g, x - 92, 536, 184, 74, 14); g.fill();
     g.strokeStyle = ice.board; g.lineWidth = 4; g.stroke();
     g.fillStyle = INK;
     g.font = '900 17px system-ui, sans-serif';
-    g.fillText(ice.name, x, 540);
+    g.fillText(ice.name, x, 564);
     g.font = '600 13px system-ui, sans-serif';
-    g.fillText(`ENDS ${i * 2 + 1}–${i * 2 + 2}`, x, 564);
+    g.fillText(`ENDS ${i * 2 + 1}–${i * 2 + 2}`, x, 588);
   });
 }
 
 function drawFinal(g, state) {
-  const x = 52, y = 178, w = 400, h = 330;
-  g.fillStyle = 'rgba(9,24,42,0.86)';
+  const x = 52, y = 158, w = 412, h = 372;
+  g.fillStyle = '#09182a';
   roundRect(g, x, y, w, h, 22); g.fill();
   g.strokeStyle = 'rgba(159,198,230,0.6)'; g.lineWidth = 2; g.stroke();
   g.textAlign = 'left';
@@ -466,19 +564,88 @@ function drawFinal(g, state) {
   ICE_TYPES.forEach((ice, i) => {
     const ix = x + 28 + i * 90;
     const current = ice.id === state.ice.id;
-    g.fillStyle = current ? ice.board : 'rgba(159,198,230,0.28)';
+    const played = i < 3 || current;
+    g.fillStyle = current ? ice.board : 'rgba(39,75,115,0.85)';
     roundRect(g, ix, y + 214, 78, 52, 10); g.fill();
-    g.strokeStyle = current ? '#ffd23e' : 'rgba(159,198,230,0.45)';
+    g.strokeStyle = current ? '#ffd23e' : 'rgba(159,198,230,0.8)';
     g.lineWidth = current ? 3.5 : 2; g.stroke();
-    g.fillStyle = current ? '#fff' : '#9fc6e6';
+    g.fillStyle = '#ffffff';
     g.font = '900 11px system-ui, sans-serif';
     g.textAlign = 'center';
-    g.fillText(ice.name.replace(' ICE', ''), ix + 39, y + 244);
+    g.fillText(ice.name.replace(' ICE', ''), ix + 39, y + 238);
+    if (played) {
+      g.strokeStyle = '#57d977'; g.lineWidth = 3.5; g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(ix + 31, y + 254); g.lineTo(ix + 37, y + 260); g.lineTo(ix + 48, y + 248);
+      g.stroke();
+    }
     g.textAlign = 'left';
   });
+  g.fillStyle = '#ffd23e';
+  g.font = '900 19px system-ui, sans-serif';
+  g.fillText(state.ladderLine || '4 ICE TYPES PLAYED', x + 28, y + 302);
   g.fillStyle = '#9fc6e6';
   g.font = '700 16px system-ui, sans-serif';
-  g.fillText('4 ICE TYPES PLAYED · PRESS R TO REMATCH', x + 28, y + 302);
+  g.fillText('4 ICE TYPES PLAYED · PRESS R TO REMATCH', x + 28, y + 334);
+}
+
+// Opponent card overlaid on a live sheet shot: avatar block, name, style
+// tag and ladder record. Never a standalone card screen.
+function drawRivalCard(g, state) {
+  const card = state.rivalCard;
+  if (!card) return;
+  const { rival, x, y } = card;
+  const w = 326, h = 104;
+  g.save();
+  g.fillStyle = 'rgba(9,24,42,0.88)';
+  roundRect(g, x, y, w, h, 16); g.fill();
+  g.strokeStyle = rival.color; g.lineWidth = 3; g.stroke();
+  // Avatar: rival-colour stone with handle.
+  g.fillStyle = '#e8edf1';
+  g.beginPath(); g.arc(x + 52, y + 52, 34, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = rival.color; g.lineWidth = 8;
+  g.beginPath(); g.arc(x + 52, y + 52, 29, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = rival.color;
+  roundRect(g, x + 52 - 19, y + 46, 38, 12, 6); g.fill();
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillStyle = '#ffffff';
+  g.font = '900 25px system-ui, sans-serif';
+  g.fillText(`${rival.name}`, x + 102, y + 30);
+  g.fillStyle = rival.color;
+  g.font = '900 17px system-ui, sans-serif';
+  g.fillText(rival.style, x + 102, y + 56);
+  g.fillStyle = '#cfe6ff';
+  g.font = '700 15px system-ui, sans-serif';
+  g.fillText(card.record, x + 102, y + 80);
+  g.restore();
+}
+
+// Four-cell ladder progress track on the cover: beaten rivals ticked,
+// current rival lit, final rival still to play.
+function drawLadderTrack(g, state) {
+  if (!state.ladderTrack) return;
+  const names = ['BRUNO', 'WALLACE', 'SABLE', 'VESPER'];
+  const x = 56, y = 540, cw = 118, h = 52;
+  g.save();
+  g.fillStyle = 'rgba(9,24,42,0.88)';
+  roundRect(g, x - 8, y - 8, cw * 4 + 16, h + 16, 16); g.fill();
+  names.forEach((name, i) => {
+    const cx = x + i * cw;
+    const beaten = i < state.tier - 1;
+    const current = i === state.tier - 1;
+    g.fillStyle = current ? '#0e7490' : 'rgba(39,75,115,0.85)';
+    roundRect(g, cx + 4, y, cw - 8, h, 10); g.fill();
+    g.strokeStyle = current ? '#ffd23e' : 'rgba(159,198,230,0.7)';
+    g.lineWidth = current ? 3 : 1.6; g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff';
+    g.font = '900 16px system-ui, sans-serif';
+    g.fillText(name, cx + cw / 2, y + 18);
+    g.font = '900 17px system-ui, sans-serif';
+    g.fillStyle = beaten ? '#57d977' : current ? '#ffd23e' : '#9fc6e6';
+    g.fillText(beaten ? '✓ BEATEN' : current ? '● NOW' : 'TO PLAY', cx + cw / 2, y + 39);
+  });
+  g.restore();
 }
 
 export function draw(g, state, now) {
@@ -499,6 +666,8 @@ export function draw(g, state, now) {
   }
   if (state.phase === 'title') drawTitle(g, state);
   if (state.phase === 'final') drawFinal(g, state);
+  drawRivalCard(g, state);
+  drawLadderTrack(g, state);
   drawHud(g, state);
   drawBottom(g, state);
 }

@@ -1,8 +1,9 @@
-// Crack the Ice, Sweep the Line — match flow and input.
+// Crack the Ice, Sweep the Line — 4 Rival Skips · 4 Ice Types.
 // You are PINK. Heavy takeouts fracture the sheet; the groove that remains
 // bends every later stone that crosses it, unless you spend a sweep to
 // hold the line. Eight ends, eight stones a side, ice rotating every
-// two ends through all four sheets.
+// two ends through all four sheets, against a four-skip championship
+// ladder: beat a rival to unlock the next, each with a crack personality.
 
 import {
   W, H, HACK, HOUSE, HOG_X, ENDS, STONES_PER_END, SWEEPS_PER_END,
@@ -11,7 +12,7 @@ import {
 import {
   makeStone, makeCrack, stepWorld, anyMoving, forecast, scoreEnd, speedOf,
 } from './physics.js';
-import { chooseThrow } from './ai.js';
+import { chooseThrow, RIVALS } from './ai.js';
 import { draw } from './render.js';
 import { sfx, toggleMute } from './audio.js';
 
@@ -19,6 +20,17 @@ const canvas = document.getElementById('game');
 const g = canvas.getContext('2d');
 canvas.width = W;
 canvas.height = H;
+
+// Ladder progress persists between visits; guarded so the game still runs
+// where storage is unavailable (file://, sandboxed iframes).
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* offline play */ } },
+};
+const ladder = {
+  unlocked: Math.min(4, Math.max(1, store.get('crack-ice-unlocked', 1))),
+  beaten: store.get('crack-ice-beaten', []),
+};
 
 const params = new URLSearchParams(location.search);
 const rng = mulberry(Number(params.get('seed') || 7));
@@ -45,6 +57,12 @@ const state = {
   message: 'Heavy takeouts crack the ice. Sweep to hold your line.',
   stats: { cracks: 0, sweeps: 0 },
   timer: 0,
+  rivals: RIVALS,
+  tier: ladder.unlocked,
+  unlocked: ladder.unlocked,
+  rival: RIVALS[ladder.unlocked - 1],
+  rivalCard: null,
+  ladderLine: '',
 };
 
 function world() {
@@ -80,7 +98,7 @@ function beginTurn() {
   } else {
     state.phase = 'aiWait';
     state.timer = 0.85;
-    state.message = 'BLUE is reading the ice…';
+    state.message = `${state.rival.name} ${state.rival.style} is reading the ice…`;
     state.forecasts = [];
   }
 }
@@ -159,7 +177,20 @@ function nextEnd() {
   if (state.end >= ENDS && state.score.pink !== state.score.blue) {
     state.phase = 'final';
     state.banner = '';
-    state.message = 'Match over. Press R for a rematch.';
+    if (state.score.pink > state.score.blue) {
+      if (!ladder.beaten.includes(state.tier)) ladder.beaten.push(state.tier);
+      ladder.unlocked = Math.min(4, Math.max(ladder.unlocked, state.tier + 1));
+      store.set('crack-ice-unlocked', ladder.unlocked);
+      store.set('crack-ice-beaten', ladder.beaten);
+      state.unlocked = ladder.unlocked;
+      state.ladderLine = ladder.beaten.length >= 4
+        ? '4 RIVAL SKIPS DEFEATED — CHAMPION'
+        : `${state.rival.name} DEFEATED · TIER ${ladder.unlocked} UNLOCKED`;
+      state.message = 'Match over. Press R to face the next skip.';
+    } else {
+      state.ladderLine = `${state.rival.name} HOLDS TIER ${state.tier}`;
+      state.message = 'Match over. Press R for a rematch.';
+    }
     return;
   }
   state.end++;
@@ -199,8 +230,8 @@ function update(dt) {
     state.timer -= dt;
     if (state.timer <= 0) {
       const left = STONES_PER_END - state.thrown.blue;
-      const choice = chooseThrow(world(), 'blue', rng, left);
-      state.message = `BLUE calls ${choice.kind.toUpperCase()}…`;
+      const choice = chooseThrow(world(), 'blue', rng, left, state.rival);
+      state.message = `${state.rival.name} calls ${choice.kind.toUpperCase()}…`;
       throwStone('blue', choice.angle, choice.power, choice.spin);
     }
   }
@@ -307,6 +338,10 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyM') state.message = toggleMute() ? 'Sound off.' : 'Sound on.';
   if (e.code === 'KeyR') {
+    state.tier = ladder.unlocked;
+    state.rival = RIVALS[state.tier - 1];
+    state.rivalCard = null;
+    state.ladderLine = '';
     state.end = 1;
     state.score = { pink: 0, blue: 0 };
     state.hammer = 'blue';
@@ -362,35 +397,42 @@ function setupScene(name) {
   state.phase = 'shot';
   state.banner = '';
   if (name === 'cover') {
+    // Pink's hammer stone, the last of the end, sliding into the fork:
+    // unswept it bends out of the house, swept it holds to the button.
+    // Both forecast lines are the real physics from this exact state.
     state.end = 5;
     state.ice = iceForEnd(5);
     state.score = { pink: 4, blue: 3 };
     state.hammer = 'pink';
-    state.thrown = { pink: 7, blue: 7 };
+    state.thrown = { pink: 8, blue: 8 };
     state.sweeps = { pink: 2, blue: 1 };
-    state.cracks = [makeCrack(852, 438, 0.55, 260, 0.52)];
-    sceneStone('blue', 995, 318);
-    sceneStone('pink', 1102, 438);
-    sceneStone('blue', 950, 492);
-    sceneStone('blue', 838, 292);
-    sceneStone('pink', 900, 562);
-    sceneStone('blue', 512, 248);
-    sceneStone('pink', 462, 542);
-    const hero = sceneStone('pink', 660, 455, 370, -48, 1);
-    trailTo(hero, curvePoints(HACK.x, HACK.y, hero.x, hero.y, 46));
+    state.tier = 3;
+    state.rival = RIVALS[2];
+    state.ladderTrack = true;
+    state.cracks = [makeCrack(620, 470, 1.2, 260, 0.58)];
+    sceneStone('blue', 982, 292);
+    sceneStone('pink', 1122, 472);
+    sceneStone('blue', 942, 522);
+    sceneStone('blue', 828, 248);
+    sceneStone('pink', 742, 592);
+    const hero = sceneStone('pink', 530, 430, 185, -42, 1);
+    hero.scale = 1.18;
+    trailTo(hero, curvePoints(HACK.x, HACK.y, hero.x, hero.y, 40), 0.15);
     state.movingStone = hero;
     state.sweepingNow = true;
     state.forecasts = [
       {
         pts: forecast(world(), hero, false), color: '#ffb02e', chipFill: '#b97a10',
-        dashed: true, active: false, label: '✕ NO SWEEP', labelAt: 0.6, labelDy: 56,
+        dashed: true, active: false, label: '✕ NO SWEEP', labelAt: 0.72, labelDy: 62,
+        verdict: 'bad',
       },
       {
         pts: forecast(world(), hero, true), color: '#22d3ee', chipFill: '#0e7490',
-        dashed: false, active: true, label: '✓ SWEEP HOLD', labelAt: 0.5, labelDy: -54,
+        dashed: false, active: true, label: '✓ SWEEP HOLD', labelAt: 0.52, labelDy: -52,
+        verdict: 'good',
       },
     ];
-    state.message = 'END 5 · FROST ICE — the crack bends her stone out. Sweep holds the line.';
+    state.message = 'END 5 · FROST ICE — hammer stone at the fork · vs SABLE · RIVAL 3 OF 4';
   } else if (name === 'takeout') {
     state.end = 3;
     state.ice = iceForEnd(3);
@@ -398,50 +440,61 @@ function setupScene(name) {
     state.hammer = 'blue';
     state.thrown = { pink: 5, blue: 4 };
     state.sweeps = { pink: 3, blue: 2 };
-    state.cracks = [makeCrack(872, 386, 0.78, 270, 0.5)];
-    sceneStone('blue', 1046, 312);
-    sceneStone('pink', 1006, 452);
-    sceneStone('blue', 790, 548);
-    sceneStone('pink', 742, 262);
-    const hit = sceneStone('blue', 918, 398, 430, 96, -1);
+    state.tier = 1;
+    state.rival = RIVALS[0];
+    state.rivalCard = {
+      rival: RIVALS[0], x: 56, y: 466,
+      record: 'TIER 1/4 · LOVES THE SMASH',
+    };
+    state.cracks = [makeCrack(872, 386, 0.78, 300, 0.5)];
+    sceneStone('blue', 1052, 300);
+    sceneStone('pink', 1012, 462);
+    sceneStone('blue', 782, 562);
+    sceneStone('pink', 736, 248);
+    const hit = sceneStone('blue', 932, 406, 430, 96, -1);
     trailTo(hit, curvePoints(862, 376, hit.x, hit.y, 4, 10), 2);
-    const hero = sceneStone('pink', 836, 368, 300, 30, 1);
-    trailTo(hero, curvePoints(HACK.x, HACK.y, hero.x, hero.y, -30));
+    const hero = sceneStone('pink', 828, 360, 300, 30, 1);
+    hero.scale = 1.18;
+    trailTo(hero, curvePoints(HACK.x, HACK.y, hero.x, hero.y, -30), 0.3);
     state.movingStone = hero;
     state.sweepingNow = false;
     state.banner = 'CRACKED ICE!';
     burst(872, 386, '#7feaff', 44, 300);
     burst(872, 386, '#ffffff', 24, 210);
     for (const p of state.particles) { p.x += p.vx * 0.16; p.y += p.vy * 0.16; }
-    state.message = 'END 3 · GLASS ICE — a heavy takeout fractures the sheet. The groove stays.';
+    state.message = 'END 3 · GLASS ICE — a heavy takeout fractures the sheet · vs BRUNO · RIVAL 1 OF 4';
   } else if (name === 'late') {
     state.end = 7;
     state.ice = iceForEnd(7);
     state.score = { pink: 5, blue: 5 };
     state.hammer = 'pink';
-    state.thrown = { pink: 6, blue: 7 };
+    state.thrown = { pink: 7, blue: 7 };
     state.sweeps = { pink: 1, blue: 2 };
+    state.tier = 4;
+    state.rival = RIVALS[3];
     state.cracks = [
-      makeCrack(720, 300, 0.5, 230, 0.44),
-      makeCrack(880, 470, -0.62, 260, 0.5),
-      makeCrack(980, 300, 0.9, 190, 0.4),
-      makeCrack(640, 520, -0.4, 200, 0.38),
+      makeCrack(720, 300, 0.5, 250, 0.44),
+      makeCrack(880, 478, -0.62, 280, 0.5),
+      makeCrack(986, 296, 0.9, 210, 0.4),
+      makeCrack(636, 528, -0.4, 220, 0.38),
     ];
-    sceneStone('pink', 1022, 356);
-    sceneStone('blue', 1078, 420);
-    sceneStone('pink', 962, 452);
-    sceneStone('blue', 900, 330);
-    sceneStone('pink', 848, 540);
-    sceneStone('blue', 790, 238);
-    const hero = sceneStone('blue', 668, 316, 318, 42, -1);
-    trailTo(hero, curvePoints(HACK.x, HACK.y, hero.x, hero.y, -52));
+    sceneStone('pink', 1022, 350);
+    sceneStone('blue', 1086, 428);
+    sceneStone('pink', 958, 462);
+    sceneStone('blue', 896, 322);
+    sceneStone('pink', 842, 552);
+    sceneStone('blue', 784, 230);
+    const hero = sceneStone('pink', 656, 312, 250, 34, -1);
+    hero.scale = 1.18;
+    trailTo(hero, curvePoints(HACK.x, HACK.y, hero.x, hero.y, -52), 0.25);
     state.movingStone = hero;
     state.sweepingNow = true;
     state.forecasts = [{
       pts: forecast(world(), hero, true), color: '#22d3ee', chipFill: '#0e7490',
-      dashed: false, active: true, label: '✓ SWEEP HOLD', labelAt: 0.42, labelDy: -70,
+      dashed: false, active: true, label: 'SWEEP HOLD', labelAt: 0.32, labelDy: -150,
+      verdict: 'hold',
     }];
-    state.message = 'END 7 · DEEP BLUE ICE — four cracks down. Every line is a negotiation.';
+    state.message = 'END 7 · DEEP BLUE ICE — four cracks down · vs VESPER · RIVAL 4 OF 4';
   } else if (name === 'final') {
     state.end = 8;
     state.ice = iceForEnd(8);
@@ -450,22 +503,31 @@ function setupScene(name) {
     state.thrown = { pink: 8, blue: 8 };
     state.sweeps = { pink: 0, blue: 1 };
     state.stats = { cracks: 11, sweeps: 14 };
+    state.tier = 4;
+    state.rival = RIVALS[3];
+    state.ladderLine = '4 RIVAL SKIPS DEFEATED — CHAMPION';
+    state.rivalCard = {
+      rival: RIVALS[3], x: 896, y: 512,
+      record: 'TIER 4/4 · DEFEATED 7–5',
+    };
     state.cracks = [
-      makeCrack(760, 330, 0.58, 240, 0.46),
-      makeCrack(920, 490, -0.55, 250, 0.5),
-      makeCrack(1010, 290, 0.95, 180, 0.4),
+      makeCrack(756, 326, 0.58, 260, 0.46),
+      makeCrack(916, 496, -0.55, 270, 0.5),
+      makeCrack(1012, 286, 0.95, 200, 0.4),
     ];
-    sceneStone('blue', 1096, 330);
-    sceneStone('blue', 1118, 448);
-    sceneStone('pink', 968, 470);
+    sceneStone('blue', 1102, 322);
+    sceneStone('blue', 1124, 456);
+    sceneStone('pink', 962, 478);
     const last = sceneStone('pink', 1028, 386);
-    trailTo(last, curvePoints(HACK.x, HACK.y, last.x, last.y, 58));
-    sceneStone('pink', 1074, 404);
-    sceneStone('blue', 618, 292);
-    sceneStone('pink', 552, 528);
-    sceneStone('blue', 762, 604);
+    last.scale = 1.18;
+    trailTo(last, curvePoints(HACK.x, HACK.y, last.x, last.y, 58), 0.2);
+    last.trailBoost = 1.7;
+    sceneStone('pink', 928, 296);
+    sceneStone('blue', 612, 284);
+    sceneStone('pink', 548, 536);
+    sceneStone('blue', 756, 612);
     state.phase = 'final';
-    state.message = 'PINK takes it 7–5. The last draw held its line through the crack.';
+    state.message = 'PINK takes it 7–5 · vs VESPER · RIVAL 4 OF 4 — the last draw held its line.';
   }
 }
 
