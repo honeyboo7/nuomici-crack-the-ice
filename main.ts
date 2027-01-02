@@ -1,11 +1,14 @@
-// Crack the Ice, Sweep the Line — 4 Rival Skips · 4 Ice Types. A curling
-// game where heavy takeouts fracture the sheet and the groove that remains
-// bends every later stone that crosses it, unless you spend a sweep to
-// hold the line. Eight ends, eight stones a side, four ice types rotating
+// Crack the Ice, Sweep the Line — Seal or Deepen · 4 Rival Skips. A
+// curling game where heavy takeouts fracture the sheet and the groove that
+// remains bends every later stone that crosses it, unless you spend a
+// sweep to hold the line — or your once-per-end ice edit: SEAL a crack
+// flat or DEEPEN its bend to x2, previewed by the same physics before you
+// commit. Eight ends, eight stones a side, four ice types rotating
 // through the match, and a four-skip championship ladder whose rivals
-// price a fresh crack differently — the Wrecker smashes, the Surgeon
-// refuses to wound the ice — all searching real throws through the same
-// physics the player faces. The game is
+// edit the ice in character — Wallace seals, Bruno deepens, Sable only
+// when it pays, Vesper when behind — all searching real throws through
+// the same physics the player faces, with a scout line that reads their
+// real top-1 plan. The game is
 // this directory's game/ folder, plain static files a desktop browser
 // loads offline; this program copies game/ and screenshots/ to /output
 // and writes /output/dossier.json with the vendored make.fun library.
