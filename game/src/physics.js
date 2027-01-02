@@ -24,7 +24,57 @@ export function makeCrack(x, y, angle, length, strength) {
   return {
     x1: x - dx, y1: y - dy, x2: x + dx, y2: y + dy,
     angle, strength, born: performance.now(),
+    depth: 0,        // 0 = fresh groove, 1 = deepened (deflection x2)
+    sealed: false,   // sealed flat: no deflection for the rest of the end
   };
+}
+
+// SEAL / DEEPEN boundary rules, enforced here so live play, the AI and the
+// tests all share one definition:
+//  1. each team may edit the ice once per end, on its own aiming turn;
+//  2. a crack with a stone resting on it is BLOCKED;
+//  3. no retroactive effect — settled stones never move;
+//  4. a crack deepens at most once (deflection x2, never x4);
+//  5. a sealed crack is gone for the rest of the end; cracks clear each end.
+export function crackBlocked(crack, stones) {
+  return stones.some(
+    (s) => !s.dead && distToSegment(s.x, s.y, crack) < STONE_R,
+  );
+}
+
+export function applyIceEdit(world, crack, action, team) {
+  if (!world.iceEditUsed) world.iceEditUsed = { pink: false, blue: false };
+  if (!world.iceEdits) world.iceEdits = { sealed: 0, deepened: 0 };
+  if (world.iceEditUsed[team]) return { ok: false, reason: 'already-used' };
+  if (!world.cracks.includes(crack)) return { ok: false, reason: 'no-such-crack' };
+  if (crack.sealed) return { ok: false, reason: 'sealed' };
+  if (action === 'deepen' && crack.depth >= 1) return { ok: false, reason: 'already-deep' };
+  if (crackBlocked(crack, world.stones)) return { ok: false, reason: 'blocked' };
+  if (action === 'seal') {
+    crack.sealed = true;
+    world.iceEdits.sealed++;
+  } else if (action === 'deepen') {
+    crack.depth = 1;
+    world.iceEdits.deepened++;
+  } else {
+    return { ok: false, reason: 'bad-action' };
+  }
+  world.iceEditUsed[team] = true;
+  return { ok: true, action };
+}
+
+// Preview an ice edit with the real physics: clone the crack list with the
+// edit applied to a copy, then forecast the same stone through it. The live
+// world is untouched, so the option cards never lie.
+export function previewIceEdit(world, crack, action, stone, swept = false) {
+  const cracks = world.cracks.map((c) => {
+    if (c !== crack) return c;
+    const copy = { ...c };
+    if (action === 'seal') copy.sealed = true;
+    if (action === 'deepen') copy.depth = 1;
+    return copy;
+  });
+  return forecast({ stones: world.stones, cracks, ice: world.ice }, stone, swept);
 }
 
 function distToSegment(px, py, c) {
@@ -67,10 +117,11 @@ export function stepWorld(world, dt, sweeping) {
 
       // Crack grooves bend the path.
       for (const c of cracks) {
-        if (s.cracksHit.has(c)) continue;
+        if (c.sealed || s.cracksHit.has(c)) continue;
         if (distToSegment(s.x, s.y, c) < STONE_R + 6) {
           s.cracksHit.add(c);
-          const bend = c.strength * (swept ? 0.18 : 1) * clamp(speedOf(s) / 340, 0.45, 1);
+          const bend = Math.min(0.95, c.strength * (c.depth ? 2 : 1))
+            * (swept ? 0.18 : 1) * clamp(speedOf(s) / 340, 0.45, 1);
           let dir = c.angle;
           // Guide along the groove whichever way the stone is travelling.
           if (Math.cos(dir) * s.vx + Math.sin(dir) * s.vy < 0) dir += Math.PI;
@@ -155,7 +206,7 @@ export function anyMoving(stones) {
 // Returns sampled points; stops at the first predicted collision.
 export function forecast(world, stone, swept) {
   const ghost = { ...stone, trail: [], cracksHit: new Set(stone.cracksHit) };
-  const sim = { stones: [ghost], cracks: world.cracks, ice: world.ice };
+  const sim = { stones: [ghost], cracks: [...world.cracks], ice: world.ice };
   const pts = [{ x: ghost.x, y: ghost.y }];
   for (let i = 0; i < 520; i++) {
     stepWorld(sim, 1 / 60, swept ? ghost.team : null);

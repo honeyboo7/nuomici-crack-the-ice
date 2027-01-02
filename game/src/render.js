@@ -65,13 +65,63 @@ function chip(g, x, y, text, fill, fg = '#fff', size = 19) {
   return w;
 }
 
+// Arena frame: a thin, muted crowd band above the sheet carrying the game
+// wordmark, plus one sponsor board fully inside the right edge, so the
+// frame reads as a match in a venue, not a diagram. The crowd is seeded
+// (mulberry), never Math.random, so screenshot scenes are reproducible.
+// Nothing here covers ice, stones, house or trails.
+function drawArena(g, state) {
+  g.fillStyle = '#0a1a2e';
+  g.fillRect(0, 64, W, 32);
+  const rng = mulberry(4242);
+  const coats = ['#9c4a44', '#b8a24e', '#4a6f9c', '#a85f7d', '#5d8a68', '#c9d4dc', '#a07a3e'];
+  g.globalAlpha = 0.62;
+  for (let row = 0; row < 2; row++) {
+    for (let x = 14 + row * 11; x < W - 8; x += 23) {
+      if (x > 322 && x < 958) continue; // wordmark gap
+      const y = 73 + row * 13 + rng() * 3;
+      g.fillStyle = coats[Math.floor(rng() * coats.length)];
+      g.beginPath(); g.arc(x, y + 4.5, 4.6, Math.PI, 0); g.fill();
+      g.fillStyle = '#d9b48f';
+      g.beginPath(); g.arc(x, y, 3.2, 0, Math.PI * 2); g.fill();
+    }
+  }
+  g.globalAlpha = 1;
+  // Wordmark banner: the game's name, desaturated so the cover fork and
+  // its verdict rings stay the first read.
+  g.fillStyle = '#5e3a50';
+  roundRect(g, 332, 65, 616, 30, 8); g.fill();
+  g.strokeStyle = 'rgba(255,211,228,0.55)'; g.lineWidth = 1.6; g.stroke();
+  g.fillStyle = '#fdf3f7';
+  g.font = '900 26px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('CRACK THE ICE, SWEEP THE LINE · ARENA', W / 2, 81);
+}
+
+// Right sponsor board, drawn after the sheet so it sits fully inside the
+// frame edge with no clipped sliver (the old left board was half-covered
+// by the sheet rail and read as a cropping error).
+function drawSideBoard(g) {
+  g.fillStyle = '#6e3350';
+  g.fillRect(W - 28, 96, 28, 584);
+  g.save();
+  g.translate(W - 14, 388);
+  g.rotate(-Math.PI / 2);
+  g.fillStyle = 'rgba(255,255,255,0.92)';
+  g.font = '900 16px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('4 RIVAL SKIPS'.split('').join(' '), 0, 0);
+  g.restore();
+}
+
 function drawSheet(g, state) {
   const { ice } = state;
   // Boards and the dark surround.
   g.fillStyle = '#0d2036';
   g.fillRect(0, 0, W, H);
+  drawArena(g, state);
   g.fillStyle = ice.board;
-  roundRect(g, SHEET.x - 14, SHEET.y - 14, SHEET.w + 28, SHEET.h + 28, 26);
+  roundRect(g, SHEET.x - 14, SHEET.y - 6, SHEET.w + 28, SHEET.h + 20, 26);
   g.fill();
   g.save();
   roundRect(g, SHEET.x, SHEET.y, SHEET.w, SHEET.h, 18);
@@ -108,7 +158,7 @@ function drawSheet(g, state) {
   g.lineWidth = 5;
   line(g, HOG_X, SHEET.y + 14, HOG_X, SHEET.y + SHEET.h - 14);
   g.fillStyle = 'rgba(226,72,61,0.85)';
-  g.font = '800 15px system-ui, sans-serif';
+  g.font = '800 17px system-ui, sans-serif';
   g.textAlign = 'center';
   g.textAlign = 'left';
   g.fillText('HOG LINE', HOG_X + 44, SHEET.y + 30);
@@ -126,7 +176,7 @@ function drawSheet(g, state) {
   g.fillStyle = 'rgba(255,255,255,0.55)';
   for (const dy of [-36, 6]) for (let i = 0; i < 3; i++) g.fillRect(HACK.x - 37, HACK.y + dy + 5 + i * 9, 12, 3);
   g.fillStyle = 'rgba(18,40,63,0.75)';
-  g.font = '800 13px system-ui, sans-serif';
+  g.font = '800 15px system-ui, sans-serif';
   g.textAlign = 'center';
   g.fillText('HACK', HACK.x - 31, HACK.y - 56);
   // Stone racks in the left corners: stones still to throw this end.
@@ -134,17 +184,18 @@ function drawSheet(g, state) {
     g.fillStyle = 'rgba(13,32,54,0.55)';
     roundRect(g, SHEET.x + 22, ry - 24, 252, 48, 14); g.fill();
     g.fillStyle = '#cfe6ff';
-    g.font = '800 13px system-ui, sans-serif';
+    g.font = '800 15px system-ui, sans-serif';
     g.textAlign = 'left';
-    g.fillText(`${TEAMS[team].name} LEFT`, SHEET.x + 34, ry + 1);
+    g.fillText(`${TEAMS[team].name} LEFT`, SHEET.x + 32, ry + 1);
     for (let i = 0; i < STONES_PER_END; i++) {
-      const x = SHEET.x + 118 + i * 20;
+      const x = SHEET.x + 126 + i * 19;
       g.fillStyle = i < state.thrown[team] ? 'rgba(255,255,255,0.16)' : TEAMS[team].main;
       g.beginPath(); g.arc(x, ry, 8.5, 0, Math.PI * 2); g.fill();
       g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 1.6; g.stroke();
     }
   }
   g.restore();
+  drawSideBoard(g);
 }
 
 function line(g, x1, y1, x2, y2) {
@@ -184,17 +235,25 @@ function drawCrack(g, c, now) {
   g.save();
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  trace(52, 'rgba(64,224,255,0.15)');
-  trace(34, 'rgba(8,58,84,0.90)');
-  trace(18, `rgba(64,224,255,${0.62 * pulse})`);
+  if (c.sealed) {
+    // Sealed flat: a pale scar, no glow — the bend is gone this end.
+    trace(20, 'rgba(120,150,175,0.35)');
+    trace(6, 'rgba(235,245,252,0.75)');
+    g.restore();
+    return;
+  }
+  const deep = c.depth ? 1.35 : 1;
+  trace(52 * deep, 'rgba(64,224,255,0.15)');
+  trace(34 * deep, 'rgba(8,58,84,0.90)');
+  trace(18 * deep, `rgba(64,224,255,${0.62 * pulse})`);
   trace(7, 'rgba(240,253,255,0.95)');
-  // Branch fractures feathering off the main groove.
-  g.strokeStyle = 'rgba(8,58,84,0.55)';
-  g.lineWidth = 5;
-  for (let i = 2; i < segs - 1; i += 3) {
+  // A couple of branch fractures feathering off the main groove.
+  g.strokeStyle = 'rgba(8,58,84,0.45)';
+  g.lineWidth = 4;
+  for (let i = 3; i < segs - 1; i += 6) {
     const p = pts[i];
     const side = i % 2 ? 1 : -1;
-    const bl = 26 + rng() * 30;
+    const bl = 18 + rng() * 18;
     g.beginPath();
     g.moveTo(p.x, p.y);
     g.lineTo(p.x + (nx * side + ux * 0.5) * bl, p.y + (ny * side + uy * 0.5) * bl);
@@ -203,7 +262,7 @@ function drawCrack(g, c, now) {
   // Subtle chevrons showing which way the groove bends a stone.
   g.strokeStyle = 'rgba(234,252,255,0.85)';
   g.lineWidth = 6;
-  for (let t = 0.22; t < 0.95; t += 0.24) {
+  for (const t of [0.34, 0.68]) {
     const x = c.x1 + (c.x2 - c.x1) * t, y = c.y1 + (c.y2 - c.y1) * t;
     g.beginPath();
     g.moveTo(x - ux * 13 - nx * 12, y - uy * 13 - ny * 12);
@@ -213,18 +272,32 @@ function drawCrack(g, c, now) {
   }
   // White impact star at the fracture point: this groove was struck here.
   const mx = (c.x1 + c.x2) / 2, my = (c.y1 + c.y2) / 2;
-  g.strokeStyle = 'rgba(255,255,255,0.95)';
-  g.lineWidth = 4;
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.4;
+  g.strokeStyle = 'rgba(255,255,255,0.9)';
+  g.lineWidth = 3.5;
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
     g.beginPath();
-    g.moveTo(mx + Math.cos(a) * 8, my + Math.sin(a) * 8);
-    g.lineTo(mx + Math.cos(a) * 26, my + Math.sin(a) * 26);
+    g.moveTo(mx + Math.cos(a) * 7, my + Math.sin(a) * 7);
+    g.lineTo(mx + Math.cos(a) * 18, my + Math.sin(a) * 18);
     g.stroke();
   }
   g.fillStyle = '#ffffff';
-  g.beginPath(); g.arc(mx, my, 6, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(mx, my, 5, 0, Math.PI * 2); g.fill();
   g.restore();
+}
+
+// Deepened-crack status labels, drawn in the top pass (after stones) at the
+// crack's tail end, offset along its normal so the chip never sits on a
+// stone face or the groove's impact star.
+function drawCrackLabels(g, state) {
+  for (const c of state.cracks) {
+    if (!c.depth || c.sealed) continue;
+    const len = Math.hypot(c.x2 - c.x1, c.y2 - c.y1) || 1;
+    const nx = -(c.y2 - c.y1) / len, ny = (c.x2 - c.x1) / len;
+    const lx = clamp(c.x2 + nx * 62, 150, W - 150);
+    const ly = clamp(c.y2 + ny * 62, 140, H - 90);
+    chip(g, lx, ly, 'DEFLECTION ×2', '#8e2a63', '#fff', 20);
+  }
 }
 
 function drawTrail(g, stone) {
@@ -308,22 +381,55 @@ function drawStone(g, s, now) {
   g.restore();
 }
 
-// Two brushes working in front of a sliding stone.
+// Two sweepers in team kit working in front of a sliding stone: cap, jacket
+// in team colours, legs driving, brush in both hands on the ice.
 function drawSweepers(g, s, now, active) {
   if (!s.moving) return;
   const sp = Math.hypot(s.vx, s.vy) || 1;
   const ux = s.vx / sp, uy = s.vy / sp;
   const nx = -uy, ny = ux;
-  for (const side of [-1, 1]) {
+  // Default: both sweepers work just ahead of the stone. A scene may pass
+  // explicit along/side offsets (cover: one upstream, one house-side) so
+  // the figures never stand on the decision fork.
+  const spots = s.sweeperSpots || [
+    { along: STONE_R + 34, side: -38 }, { along: STONE_R + 34, side: 38 },
+  ];
+  for (const spot of spots) {
+    const side = spot.side < 0 ? -1 : 1;
     const wob = Math.sin(now / 55 + side * 2.1) * (active ? 13 : 5);
-    const bx = s.x + ux * (STONE_R + 34) + nx * side * 38 + ux * wob * 0.4;
-    const by = s.y + uy * (STONE_R + 34) + ny * side * 38 + ny * wob;
+    const bx = s.x + ux * spot.along + nx * spot.side + ux * wob * 0.4;
+    const by = s.y + uy * spot.along + ny * spot.side + ny * wob;
     g.save();
     g.translate(bx, by);
     g.rotate(Math.atan2(uy, ux));
+    const team = TEAMS[s.team];
+    const stride = Math.sin(now / 90 + side * 2.4) * (active ? 7 : 3);
+    // Legs (dark trousers) trailing behind the brush.
+    g.strokeStyle = '#22384f';
+    g.lineWidth = 8; g.lineCap = 'round';
+    line(g, 52, side * 22, 78 + stride, side * 30);
+    line(g, 52, side * 22, 76 - stride, side * 12);
+    // Torso leaning over the brush, team jacket.
+    g.strokeStyle = team.main;
+    g.lineWidth = 17;
+    line(g, 34, side * 17, 54, side * 23);
+    g.strokeStyle = team.dark;
+    g.lineWidth = 5;
+    line(g, 40, side * 19, 52, side * 22);
+    // Arms down the handle.
+    g.strokeStyle = team.dark;
+    g.lineWidth = 6.5;
+    line(g, 38, side * 18, 14, side * 4);
+    // Head with team cap.
+    g.fillStyle = '#f2c9a0';
+    g.beginPath(); g.arc(58, side * 25, 10.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = team.dark;
+    g.beginPath(); g.arc(58, side * 25, 10.5, Math.PI * 0.95, Math.PI * 1.95); g.fill();
+    g.fillRect(46, side * 25 - 3, 13, 5);
+    // Brush shaft and head on the ice.
     g.strokeStyle = '#8a5a33';
-    g.lineWidth = 6; g.lineCap = 'round';
-    line(g, 6, 0, 58, side * 26);
+    g.lineWidth = 6;
+    line(g, 6, 0, 40, side * 17);
     g.fillStyle = active ? '#ffd23e' : '#d9b23c';
     roundRect(g, -16, -9, 34, 18, 6); g.fill();
     g.fillStyle = 'rgba(255,255,255,0.8)';
@@ -414,12 +520,12 @@ function drawHud(g, state) {
   g.fillStyle = PAPER;
   g.font = '900 27px system-ui, sans-serif';
   g.fillText(`END ${state.end}/${ENDS}`, 30, 33);
-  g.font = '700 15px system-ui, sans-serif';
+  g.font = '700 16px system-ui, sans-serif';
   g.fillStyle = '#9fc6e6';
   g.fillText(state.ice.name, 30, 54);
   if (state.rival) {
     chip(g, 292, 32, `TIER ${state.tier}/4 · ${state.rival.name}`,
-      state.rival.color, '#fff', 17);
+      state.rival.color, '#fff', 18);
   }
   // Score, centre.
   g.textAlign = 'center';
@@ -432,10 +538,10 @@ function drawHud(g, state) {
   g.fillText(`${state.score.blue} BLUE`, W / 2 + 118, 33);
   // Hammer + sweeps, right.
   const hammerTeam = TEAMS[state.hammer];
-  chip(g, W - 300, 32, `HAMMER ${hammerTeam.name}`, hammerTeam.dark, '#fff', 18);
+  chip(g, W - 300, 32, `HAMMER ${hammerTeam.name}`, hammerTeam.dark, '#fff', 19);
   g.textAlign = 'left';
   g.fillStyle = PAPER;
-  g.font = '800 17px system-ui, sans-serif';
+  g.font = '800 18px system-ui, sans-serif';
   g.fillText('SWEEPS', W - 205, 33);
   for (let i = 0; i < 3; i++) {
     g.fillStyle = i < state.sweeps.pink ? '#ffd23e' : 'rgba(255,255,255,0.22)';
@@ -450,12 +556,18 @@ function drawBottom(g, state) {
   g.textBaseline = 'middle';
   g.textAlign = 'left';
   g.fillStyle = '#cfe6ff';
-  g.font = '700 17px system-ui, sans-serif';
+  g.font = '700 18px system-ui, sans-serif';
   g.fillText(state.message || '', 30, H - 20);
   g.textAlign = 'right';
-  g.fillStyle = '#7fa8c9';
-  g.font = '600 15px system-ui, sans-serif';
-  g.fillText('MOUSE aim · HOLD throw · S sweep · A/D curl · R restart', W - 30, H - 20);
+  if (state.coach) {
+    g.fillStyle = '#ffd23e';
+    g.font = '800 17px system-ui, sans-serif';
+    g.fillText(state.coach, W - 30, H - 20);
+  } else {
+    g.fillStyle = '#7fa8c9';
+    g.font = '600 16px system-ui, sans-serif';
+    g.fillText('MOUSE aim · HOLD throw · S sweep · click crack: seal/deepen', W - 30, H - 20);
+  }
 }
 
 function drawAim(g, state) {
@@ -485,7 +597,7 @@ function drawAim(g, state) {
   g.textAlign = 'center';
   g.fillText('CRACK', x, y0 - h * crackFrac - 12);
   g.fillText('POWER', x, y0 + 20);
-  chip(g, HACK.x + 6, HACK.y - 58, aim.spin > 0 ? 'CURL ↷' : 'CURL ↶', 'rgba(13,32,54,0.8)', '#fff', 16);
+  chip(g, HACK.x + 52, HACK.y - 58, aim.spin > 0 ? 'CURL ↷' : 'CURL ↶', 'rgba(13,32,54,0.8)', '#fff', 16);
 }
 
 function drawParticles(g, state) {
@@ -508,7 +620,7 @@ function drawTitle(g, state) {
   g.font = '700 24px system-ui, sans-serif';
   g.fillStyle = '#bfe3ff';
   g.fillText('Heavy takeouts fracture the sheet. Later stones bend on the crack —', W / 2, 336);
-  g.fillText('sweep to hold your line. 8 ends · 8 stones a side · 4 ice types.', W / 2, 370);
+  g.fillText('sweep to hold your line, or seal the crack flat. 8 ends · 4 rival skips.', W / 2, 370);
   if (state.rivals) {
     g.font = '900 19px system-ui, sans-serif';
     g.fillStyle = '#ffd23e';
@@ -543,50 +655,53 @@ function drawTitle(g, state) {
 }
 
 function drawFinal(g, state) {
-  const x = 52, y = 158, w = 412, h = 372;
+  const x = 52, y = 176, w = 412, h = 410;
   g.fillStyle = '#09182a';
   roundRect(g, x, y, w, h, 22); g.fill();
   g.strokeStyle = 'rgba(159,198,230,0.6)'; g.lineWidth = 2; g.stroke();
   g.textAlign = 'left';
   g.fillStyle = '#9fc6e6';
   g.font = '800 16px system-ui, sans-serif';
-  g.fillText('FINAL · CRACK THE ICE, SWEEP THE LINE', x + 28, y + 40);
+  g.fillText('FINAL · SEAL OR DEEPEN', x + 28, y + 34);
   const winner = state.score.pink > state.score.blue ? 'pink' : 'blue';
   g.fillStyle = TEAMS[winner].main;
-  g.font = '900 52px system-ui, sans-serif';
-  g.fillText(`${TEAMS[winner].name} WINS`, x + 28, y + 96);
+  g.font = '900 50px system-ui, sans-serif';
+  g.fillText(`${TEAMS[winner].name} WINS`, x + 28, y + 86);
   g.fillStyle = PAPER;
-  g.font = '900 40px system-ui, sans-serif';
-  g.fillText(`${state.score.pink} – ${state.score.blue}`, x + 28, y + 148);
+  g.font = '900 38px system-ui, sans-serif';
+  g.fillText(`${state.score.pink} – ${state.score.blue}`, x + 28, y + 132);
   g.font = '700 18px system-ui, sans-serif';
   g.fillStyle = '#cfe6ff';
-  g.fillText(`8 ends · ${state.stats.cracks} cracks made · ${state.stats.sweeps} sweeps`, x + 28, y + 188);
+  g.fillText(`8 ends · ${state.stats.cracks} cracks · ${state.stats.sweeps} sweeps`, x + 28, y + 166);
+  g.fillStyle = '#ffd23e';
+  g.font = '900 19px system-ui, sans-serif';
+  g.fillText(`SEALED ${state.stats.sealed || 0} · DEEPENED ${state.stats.deepened || 0}`, x + 28, y + 196);
   ICE_TYPES.forEach((ice, i) => {
-    const ix = x + 28 + i * 90;
+    const ix = x + 28 + (i % 2) * 184;
+    const iy = y + 214 + Math.floor(i / 2) * 62;
     const current = ice.id === state.ice.id;
-    const played = i < 3 || current;
     g.fillStyle = current ? ice.board : 'rgba(39,75,115,0.85)';
-    roundRect(g, ix, y + 214, 78, 52, 10); g.fill();
+    roundRect(g, ix, iy, 172, 54, 10); g.fill();
     g.strokeStyle = current ? '#ffd23e' : 'rgba(159,198,230,0.8)';
     g.lineWidth = current ? 3.5 : 2; g.stroke();
     g.fillStyle = '#ffffff';
-    g.font = '900 11px system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.fillText(ice.name.replace(' ICE', ''), ix + 39, y + 238);
-    if (played) {
-      g.strokeStyle = '#57d977'; g.lineWidth = 3.5; g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(ix + 31, y + 254); g.lineTo(ix + 37, y + 260); g.lineTo(ix + 48, y + 248);
-      g.stroke();
-    }
+    g.font = '900 17px system-ui, sans-serif';
     g.textAlign = 'left';
+    g.fillText(ice.name, ix + 14, iy + 20);
+    g.font = '700 16px system-ui, sans-serif';
+    g.fillStyle = '#cfe6ff';
+    g.fillText(ice.param, ix + 14, iy + 42);
+    g.strokeStyle = '#57d977'; g.lineWidth = 3.5; g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(ix + 142, iy + 16); g.lineTo(ix + 149, iy + 23); g.lineTo(ix + 162, iy + 8);
+    g.stroke();
   });
   g.fillStyle = '#ffd23e';
   g.font = '900 19px system-ui, sans-serif';
-  g.fillText(state.ladderLine || '4 ICE TYPES PLAYED', x + 28, y + 302);
+  g.fillText(state.ladderLine || '4 ICE TYPES PLAYED', x + 28, y + 362);
   g.fillStyle = '#9fc6e6';
   g.font = '700 16px system-ui, sans-serif';
-  g.fillText('4 ICE TYPES PLAYED · PRESS R TO REMATCH', x + 28, y + 334);
+  g.fillText('PRESS R TO REMATCH', x + 28, y + 390);
 }
 
 // Opponent card overlaid on a live sheet shot: avatar block, name, style
@@ -612,10 +727,10 @@ function drawRivalCard(g, state) {
   g.font = '900 25px system-ui, sans-serif';
   g.fillText(`${rival.name}`, x + 102, y + 30);
   g.fillStyle = rival.color;
-  g.font = '900 17px system-ui, sans-serif';
+  g.font = '900 18px system-ui, sans-serif';
   g.fillText(rival.style, x + 102, y + 56);
   g.fillStyle = '#cfe6ff';
-  g.font = '700 15px system-ui, sans-serif';
+  g.font = '700 16px system-ui, sans-serif';
   g.fillText(card.record, x + 102, y + 80);
   g.restore();
 }
@@ -625,7 +740,7 @@ function drawRivalCard(g, state) {
 function drawLadderTrack(g, state) {
   if (!state.ladderTrack) return;
   const names = ['BRUNO', 'WALLACE', 'SABLE', 'VESPER'];
-  const x = 56, y = 540, cw = 118, h = 52;
+  const x = 56, y = 518, cw = 118, h = 52;
   g.save();
   g.fillStyle = 'rgba(9,24,42,0.88)';
   roundRect(g, x - 8, y - 8, cw * 4 + 16, h + 16, 16); g.fill();
@@ -639,11 +754,135 @@ function drawLadderTrack(g, state) {
     g.lineWidth = current ? 3 : 1.6; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = '#ffffff';
-    g.font = '900 16px system-ui, sans-serif';
-    g.fillText(name, cx + cw / 2, y + 18);
     g.font = '900 17px system-ui, sans-serif';
+    g.fillText(name, cx + cw / 2, y + 18);
+    g.font = '900 18px system-ui, sans-serif';
     g.fillStyle = beaten ? '#57d977' : current ? '#ffd23e' : '#9fc6e6';
     g.fillText(beaten ? '✓ BEATEN' : current ? '● NOW' : 'TO PLAY', cx + cw / 2, y + 39);
+  });
+  g.restore();
+}
+
+
+// Scout pill: the rival's real planned intent, top-centre inside the sheet.
+function drawScout(g, state) {
+  if (!state.scout) return;
+  g.font = '800 18px system-ui, sans-serif';
+  const w = g.measureText(state.scout).width + 44;
+  const x = W / 2 - w / 2, y = 106;
+  g.fillStyle = 'rgba(9,24,42,0.9)';
+  roundRect(g, x, y, w, 36, 18); g.fill();
+  g.strokeStyle = '#ffd23e'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = '#ffe9a8';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(state.scout, W / 2, y + 19);
+}
+
+// SEAL / DEEPEN option cards. Each card carries a mini trajectory preview
+// computed by the same physics (previewIceEdit), a miniature house as the
+// reference frame, and the true endpoint verdict (distance from the button
+// measured off the preview points, never typed by hand). Card colours are
+// white-blue (seal flat) vs magenta (deepen) so they cannot be misread as
+// the cyan/amber sweep forecast pair. The panel is narrow enough that the
+// crack being edited stays fully visible beside it.
+export const ICE_PANEL = { x: 306, y: 472, w: 518, h: 176 };
+function drawIcePanel(g, state) {
+  const panel = state.icePanel;
+  if (!panel) return;
+  const { x, y, w, h } = ICE_PANEL;
+  const crackNo = state.cracks.indexOf(panel.crack) + 1;
+  g.save();
+  g.fillStyle = 'rgba(9,24,42,0.94)';
+  roundRect(g, x, y, w, h, 18); g.fill();
+  g.strokeStyle = '#e8f4ff'; g.lineWidth = 2.5; g.stroke();
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillStyle = '#ffffff';
+  g.font = '900 19px system-ui, sans-serif';
+  g.fillText(panel.blocked
+    ? `ICE EDIT · crack ${crackNo} of ${state.cracks.length} — BLOCKED`
+    : `ICE EDIT · crack ${crackNo} of ${state.cracks.length} · once per end`,
+  x + 18, y + 24);
+  const verdict = (pts) => {
+    if (!pts || pts.length < 2) return '';
+    const end = pts[pts.length - 1];
+    const d = Math.round(Math.hypot(end.x - HOUSE.x, end.y - HOUSE.y));
+    return d <= HOUSE.r ? `✓ IN · ${d}px from button` : `✕ OUT · ${d}px from button`;
+  };
+  const cards = [
+    {
+      key: '1', title: 'SEAL', sub: 'seal it flat — bend gone',
+      pts: panel.sealPts, color: '#bfe3ff', fill: '#1d425f', icon: 'flat',
+    },
+    {
+      key: '2', title: 'DEEPEN', sub: 'deflection ×2 — bend doubles',
+      pts: panel.deepenPts, color: '#ff8fd6', fill: '#5b2149', icon: 'bend',
+    },
+  ];
+  cards.forEach((card, i) => {
+    const cx = x + 14 + i * 251, cy = y + 42, cw = 239, ch = 122;
+    g.fillStyle = panel.blocked ? 'rgba(70,85,100,0.55)' : card.fill;
+    roundRect(g, cx, cy, cw, ch, 14); g.fill();
+    g.strokeStyle = panel.blocked ? '#8aa4ba' : card.color;
+    g.lineWidth = 2.5; g.stroke();
+    g.fillStyle = '#ffffff';
+    g.font = '900 22px system-ui, sans-serif';
+    g.fillText(`${card.key} · ${card.title}`, cx + 14, cy + 21);
+    // Icon: a flat bar for seal, a bent chevron for deepen.
+    g.strokeStyle = card.color; g.lineWidth = 5; g.lineCap = 'round';
+    g.beginPath();
+    if (card.icon === 'flat') {
+      g.moveTo(cx + cw - 44, cy + 21); g.lineTo(cx + cw - 14, cy + 21);
+    } else {
+      g.moveTo(cx + cw - 44, cy + 13); g.lineTo(cx + cw - 28, cy + 28);
+      g.lineTo(cx + cw - 12, cy + 13);
+    }
+    g.stroke();
+    g.font = '700 16px system-ui, sans-serif';
+    g.fillStyle = '#eaf6ff';
+    g.fillText(panel.blocked ? 'BLOCKED — stone on ice' : card.sub, cx + 14, cy + 45);
+    g.font = '900 16px system-ui, sans-serif';
+    g.fillStyle = panel.blocked ? '#c9d4dc' : card.color;
+    g.fillText(panel.blocked ? 'cannot edit this crack' : verdict(card.pts), cx + 14, cy + 68);
+    // Mini preview over the house end of the sheet (x 600..1230, y 170..670)
+    // so the miniature house rings are the reference the line is judged by.
+    const px0 = cx + 12, pw = cw - 24, py0 = cy + 78, ph = 40;
+    const mx = (px) => px0 + ((px - 600) / 630) * pw;
+    const my = (py) => py0 + ((py - 170) / 500) * ph;
+    g.save();
+    roundRect(g, px0 - 4, py0 - 4, pw + 8, ph + 8, 8);
+    g.fillStyle = 'rgba(220,238,250,0.16)'; g.fill();
+    g.clip();
+    // Miniature house rings (ellipses under the anisotropic map).
+    for (const [r, col] of [
+      [HOUSE.r, '#2f6fb4'], [HOUSE.r * 0.68, '#f7fbff'],
+      [HOUSE.r * 0.4, '#e2483d'], [HOUSE.r * 0.16, '#f7fbff'],
+    ]) {
+      g.fillStyle = col;
+      g.beginPath();
+      g.ellipse(mx(HOUSE.x), my(HOUSE.y), (r / 630) * pw, (r / 500) * ph, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // The crack being edited, in mini-map coords.
+    const c = panel.crack;
+    if (c) {
+      g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 3; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(mx(c.x1), my(c.y1)); g.lineTo(mx(c.x2), my(c.y2)); g.stroke();
+    }
+    if (card.pts && card.pts.length > 1) {
+      const pts = card.pts.filter((pt) => pt.x >= 590);
+      g.strokeStyle = panel.blocked ? '#8aa4ba' : card.color;
+      g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(mx(pts[0].x), my(pts[0].y));
+      for (const pt of pts.slice(1)) g.lineTo(mx(pt.x), my(pt.y));
+      g.stroke();
+      const end = card.pts[card.pts.length - 1];
+      g.fillStyle = '#ffffff';
+      g.strokeStyle = '#12283f'; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(mx(end.x), my(end.y), 7, 0, Math.PI * 2);
+      g.fill(); g.stroke();
+    }
+    g.restore();
   });
   g.restore();
 }
@@ -659,11 +898,49 @@ export function draw(g, state, now) {
     drawSweepers(g, state.movingStone, now, state.sweepingNow);
   }
   for (const f of state.forecasts || []) drawForecastLabel(g, f);
+  drawCrackLabels(g, state);
   drawParticles(g, state);
   if (state.phase === 'aim') drawAim(g, state);
-  if (state.banner) {
-    chip(g, W / 2, 122, state.banner, 'rgba(13,32,54,0.88)', '#fff', 26);
+  if (state.icePanel && state.icePanel.crack) {
+    // The crack being edited: white outline rails along both edges of the
+    // groove plus a THIS CRACK tag with a leader, so the panel's two
+    // options visibly belong to this one crack. Fixed alpha (no time
+    // pulse) keeps screenshot scenes byte-reproducible.
+    const c = state.icePanel.crack;
+    const len = Math.hypot(c.x2 - c.x1, c.y2 - c.y1) || 1;
+    const nx = -(c.y2 - c.y1) / len, ny = (c.x2 - c.x1) / len;
+    g.save();
+    g.strokeStyle = 'rgba(255,255,255,0.95)';
+    g.lineWidth = 6; g.lineCap = 'round';
+    for (const off of [-31, 31]) {
+      g.beginPath();
+      g.moveTo(c.x1 + nx * off, c.y1 + ny * off);
+      g.lineTo(c.x2 + nx * off, c.y2 + ny * off);
+      g.stroke();
+    }
+    const mx = (c.x1 + c.x2) / 2, my = (c.y1 + c.y2) / 2;
+    // Tag placement: first candidate clear of the option panel and frame.
+    const cand = [[-200, -70], [-180, 70], [180, -130], [130, 150], [-70, -180], [70, 180]]
+      .map(([dx, dy]) => [clamp(mx + dx, 120, W - 120), clamp(my + dy, 140, H - 90)])
+      .find(([px, py]) => !(px > ICE_PANEL.x - 90 && px < ICE_PANEL.x + ICE_PANEL.w + 90
+        && py > ICE_PANEL.y - 40 && py < ICE_PANEL.y + ICE_PANEL.h + 40))
+      || [mx - 200, my - 70];
+    const [lx, ly] = cand;
+    g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.lineWidth = 3.5;
+    const t = clamp(((lx - c.x1) * (c.x2 - c.x1) + (ly - c.y1) * (c.y2 - c.y1)) / (len * len), 0, 1);
+    g.beginPath();
+    g.moveTo(lx, ly);
+    g.lineTo(c.x1 + (c.x2 - c.x1) * t, c.y1 + (c.y2 - c.y1) * t);
+    g.stroke();
+    chip(g, lx, ly, 'THIS CRACK', '#ffffff', '#12283f', 19);
+    g.restore();
   }
+  drawScout(g, state);
+  if (state.banner) {
+    chip(g, W / 2, state.scout ? 168 : 130, state.banner, 'rgba(13,32,54,0.88)', '#fff', 26);
+  }
+  drawIcePanel(g, state);
   if (state.phase === 'title') drawTitle(g, state);
   if (state.phase === 'final') drawFinal(g, state);
   drawRivalCard(g, state);

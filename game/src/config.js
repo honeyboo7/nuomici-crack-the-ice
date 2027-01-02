@@ -4,7 +4,7 @@
 export const W = 1280;
 export const H = 720;
 
-export const SHEET = { x: 28, y: 84, w: 1224, h: 592 };
+export const SHEET = { x: 28, y: 96, w: 1224, h: 568 }; // arena frame: crowd band above
 export const HOUSE = { x: 1035, y: 380, r: 148 };
 export const HACK = { x: 150, y: 380 };
 export const HOG_X = 735;          // a stone that stops short of here is removed
@@ -27,22 +27,22 @@ export const ICE_TYPES = [
   {
     id: 'club', name: 'CLUB ICE', friction: 54, curl: 15, crackAt: 300,
     ice: '#cfe6f3', iceDeep: '#a8cde6', line: '#7fb3d5', board: '#274b73',
-    note: 'balanced sheet',
+    note: 'balanced sheet', param: 'balanced · mid grip',
   },
   {
     id: 'glass', name: 'GLASS ICE', friction: 42, curl: 21, crackAt: 345,
     ice: '#d8edf8', iceDeep: '#aed6ee', line: '#8fc7e8', board: '#1f4a6e',
-    note: 'fast, big curl, hard to crack',
+    note: 'fast, big curl, hard to crack', param: 'fast · big curl',
   },
   {
     id: 'frost', name: 'FROST ICE', friction: 66, curl: 10, crackAt: 250,
     ice: '#e2ecf1', iceDeep: '#bcccda', line: '#93aebe', board: '#3a5a74',
-    note: 'slow, straight, cracks easily',
+    note: 'slow, straight, cracks easily', param: 'slow · cracks early',
   },
   {
     id: 'deep', name: 'DEEP BLUE ICE', friction: 48, curl: 18, crackAt: 285,
     ice: '#bcd9ef', iceDeep: '#87b7dd', line: '#5f97c4', board: '#173a5e',
-    note: 'night sheet, lively stones',
+    note: 'night sheet, lively stones', param: 'lively · night ice',
   },
 ];
 

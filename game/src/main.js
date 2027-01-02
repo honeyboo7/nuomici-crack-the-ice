@@ -1,9 +1,10 @@
-// Crack the Ice, Sweep the Line — 4 Rival Skips · 4 Ice Types.
+// Crack the Ice, Sweep the Line — Seal or Deepen · 4 Rival Skips.
 // You are PINK. Heavy takeouts fracture the sheet; the groove that remains
 // bends every later stone that crosses it, unless you spend a sweep to
-// hold the line. Eight ends, eight stones a side, ice rotating every
-// two ends through all four sheets, against a four-skip championship
-// ladder: beat a rival to unlock the next, each with a crack personality.
+// hold the line — or spend your once-per-end ice edit: SEAL a crack flat
+// or DEEPEN its bend to x2. Eight ends, eight stones a side, ice rotating
+// every two ends, against a four-skip championship ladder whose rivals
+// seal, deepen and gamble on the ice itself, each in character.
 
 import {
   W, H, HACK, HOUSE, HOG_X, ENDS, STONES_PER_END, SWEEPS_PER_END,
@@ -11,9 +12,10 @@ import {
 } from './config.js';
 import {
   makeStone, makeCrack, stepWorld, anyMoving, forecast, scoreEnd, speedOf,
+  applyIceEdit, previewIceEdit, crackBlocked,
 } from './physics.js';
-import { chooseThrow, RIVALS } from './ai.js';
-import { draw } from './render.js';
+import { chooseThrow, chooseIceEdit, scoutLine, RIVALS } from './ai.js';
+import { draw, ICE_PANEL } from './render.js';
 import { sfx, toggleMute } from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -55,7 +57,13 @@ const state = {
   particles: [],
   banner: '',
   message: 'Heavy takeouts crack the ice. Sweep to hold your line.',
-  stats: { cracks: 0, sweeps: 0 },
+  stats: { cracks: 0, sweeps: 0, sealed: 0, deepened: 0 },
+  iceEditUsed: { pink: false, blue: false },
+  iceEdits: { sealed: 0, deepened: 0 },
+  icePanel: null,
+  scout: '',
+  coach: '',
+  aiPlan: null,
   timer: 0,
   rivals: RIVALS,
   tier: ladder.unlocked,
@@ -66,7 +74,49 @@ const state = {
 };
 
 function world() {
-  return { stones: state.stones, cracks: state.cracks, ice: state.ice };
+  return {
+    stones: state.stones, cracks: state.cracks, ice: state.ice,
+    iceEditUsed: state.iceEditUsed, iceEdits: state.iceEdits,
+  };
+}
+
+function aimGhost() {
+  const ghost = makeStone('pink', HACK.x, HACK.y);
+  ghost.vx = Math.cos(state.aim.angle) * state.aim.power;
+  ghost.vy = Math.sin(state.aim.angle) * state.aim.power;
+  ghost.spin = state.aim.spin;
+  ghost.moving = true;
+  return ghost;
+}
+
+// Open the SEAL / DEEPEN cards for a crack, previews from the real physics.
+function openIcePanel(crack) {
+  const ghost = aimGhost();
+  state.icePanel = {
+    crack,
+    blocked: crackBlocked(crack, state.stones) || crack.sealed,
+    sealPts: previewIceEdit(world(), crack, 'seal', ghost),
+    deepenPts: previewIceEdit(world(), crack, 'deepen', ghost),
+  };
+}
+
+function applyPlayerIceEdit(action) {
+  if (!state.icePanel || state.phase !== 'aim') return;
+  const res = applyIceEdit(world(), state.icePanel.crack, action, 'pink');
+  if (res.ok) {
+    state.stats[action === 'seal' ? 'sealed' : 'deepened']++;
+    state.banner = action === 'seal' ? 'SEALED FLAT' : 'DEEPENED ×2';
+    state.message = action === 'seal'
+      ? 'Sealed: that groove bends nothing for the rest of the end.'
+      : 'Deepened: stones crossing that groove now bend twice as hard.';
+    sfx.crack();
+    state.icePanel = null;
+    updateAimForecast();
+  } else {
+    state.message = res.reason === 'blocked'
+      ? 'BLOCKED — a stone rests on that crack.'
+      : 'Ice edit already spent this end.';
+  }
 }
 
 function resetEnd() {
@@ -78,6 +128,12 @@ function resetEnd() {
   state.turn = state.hammer === 'pink' ? 'blue' : 'pink';
   state.movingStone = null;
   state.forecasts = [];
+  state.iceEditUsed = { pink: false, blue: false };
+  state.iceEdits = { sealed: 0, deepened: 0 };
+  state.icePanel = null;
+  state.scout = '';
+  state.coach = '';
+  state.aiPlan = null;
   beginTurn();
 }
 
@@ -91,15 +147,38 @@ function beginTurn() {
     state.phase = 'aim';
     state.aim.power = 330;
     state.aim.charging = false;
-    state.message = state.cracks.length
-      ? 'The crack bends stones that cross it. Aim around it — or sweep through.'
+    state.message = state.cracks.length && !state.iceEditUsed.pink
+      ? 'Click a crack to SEAL or DEEPEN it (once per end) — or sweep through.'
       : 'Aim with the mouse. Hold to charge: past CRACK weight, takeouts fracture the ice.';
+    // Scout reads the rival's real top-1 search + ice-edit plan.
+    const left = STONES_PER_END - state.thrown.blue;
+    state.scout = left > 0
+      ? scoutLine(world(), 'blue', state.rival, rng, left,
+        { scoreDiff: state.score.blue - state.score.pink }).line
+      : '';
     updateAimForecast();
   } else {
     state.phase = 'aiWait';
     state.timer = 0.85;
     state.message = `${state.rival.name} ${state.rival.style} is reading the ice…`;
     state.forecasts = [];
+    state.icePanel = null;
+    // The rival edits the ice in character, then searches its throw on the
+    // edited sheet; the scout line shows that same plan.
+    const edit = chooseIceEdit(world(), 'blue', state.rival,
+      { scoreDiff: state.score.blue - state.score.pink });
+    if (edit) {
+      const res = applyIceEdit(world(), edit.crack, edit.action, 'blue');
+      if (res.ok) {
+        state.stats[edit.action === 'seal' ? 'sealed' : 'deepened']++;
+        state.banner = `${state.rival.name} ${edit.action === 'seal' ? 'SEALS THE CRACK' : 'DEEPENS THE CRACK ×2'}`;
+      }
+    }
+    const left = STONES_PER_END - state.thrown.blue;
+    const choice = chooseThrow(world(), 'blue', rng, left, state.rival);
+    state.aiPlan = choice;
+    state.scout = scoutLine(world(), 'blue', state.rival, rng, left,
+      { scoreDiff: state.score.blue - state.score.pink }, choice).line;
   }
 }
 
@@ -122,11 +201,7 @@ function throwStone(team, angle, power, spin) {
 }
 
 function updateAimForecast() {
-  const ghost = makeStone('pink', HACK.x, HACK.y);
-  ghost.vx = Math.cos(state.aim.angle) * state.aim.power;
-  ghost.vy = Math.sin(state.aim.angle) * state.aim.power;
-  ghost.spin = state.aim.spin;
-  ghost.moving = true;
+  const ghost = aimGhost();
   state.forecasts = [{
     pts: forecast(world(), ghost, false),
     color: '#ff5f9e', chipFill: '#c72c6b', dashed: true, active: true,
@@ -229,8 +304,8 @@ function update(dt) {
   if (state.phase === 'aiWait') {
     state.timer -= dt;
     if (state.timer <= 0) {
-      const left = STONES_PER_END - state.thrown.blue;
-      const choice = chooseThrow(world(), 'blue', rng, left, state.rival);
+      const choice = state.aiPlan
+        || chooseThrow(world(), 'blue', rng, STONES_PER_END - state.thrown.blue, state.rival);
       state.message = `${state.rival.name} calls ${choice.kind.toUpperCase()}…`;
       throwStone('blue', choice.angle, choice.power, choice.spin);
     }
@@ -262,7 +337,7 @@ function update(dt) {
         sfx.crack();
         state.stats.cracks++;
         burst(e.x, e.y, '#7feaff', 34, 260);
-        state.banner = 'CRACKED ICE!';
+        state.banner = 'BRUNO DEEPENS THE CRACK ×2';
         state.message = 'That groove stays all end — later stones bend on it. Sweep to hold the line.';
       }
       if (e.type === 'deflect') sfx.deflect();
@@ -303,9 +378,26 @@ canvas.addEventListener('mousemove', (e) => {
   updateAimForecast();
 });
 
-canvas.addEventListener('mousedown', () => {
+canvas.addEventListener('mousedown', (e) => {
   if (state.phase === 'title') { resetEnd(); return; }
   if (state.phase === 'aim') {
+    const p = toGame(e);
+    if (state.icePanel) {
+      const { x, y } = ICE_PANEL;
+      if (p.x > x + 14 && p.x < x + 253 && p.y > y + 42 && p.y < y + 164) {
+        applyPlayerIceEdit('seal'); return;
+      }
+      if (p.x > x + 265 && p.x < x + 504 && p.y > y + 42 && p.y < y + 164) {
+        applyPlayerIceEdit('deepen'); return;
+      }
+      state.icePanel = null;
+      return;
+    }
+    if (!state.iceEditUsed.pink) {
+      const crack = state.cracks.find((c) => !c.sealed
+        && Math.hypot(p.x - (c.x1 + c.x2) / 2, p.y - (c.y1 + c.y2) / 2) < 120);
+      if (crack) { openIcePanel(crack); return; }
+    }
     state.aim.charging = true;
     state.aim.power = 210;
     state.aim.chargeDir = 1;
@@ -336,6 +428,9 @@ window.addEventListener('keydown', (e) => {
     state.aim.spin = e.code === 'KeyA' ? -1 : 1;
     if (state.phase === 'aim') updateAimForecast();
   }
+  if (e.code === 'Digit1') applyPlayerIceEdit('seal');
+  if (e.code === 'Digit2') applyPlayerIceEdit('deepen');
+  if (e.code === 'Escape') state.icePanel = null;
   if (e.code === 'KeyM') state.message = toggleMute() ? 'Sound off.' : 'Sound on.';
   if (e.code === 'KeyR') {
     state.tier = ladder.unlocked;
@@ -345,7 +440,7 @@ window.addEventListener('keydown', (e) => {
     state.end = 1;
     state.score = { pink: 0, blue: 0 };
     state.hammer = 'blue';
-    state.stats = { cracks: 0, sweeps: 0 };
+    state.stats = { cracks: 0, sweeps: 0, sealed: 0, deepened: 0 };
     state.banner = '';
     resetEnd();
   }
@@ -417,6 +512,7 @@ function setupScene(name) {
     sceneStone('pink', 742, 592);
     const hero = sceneStone('pink', 530, 430, 185, -42, 1);
     hero.scale = 1.18;
+    hero.sweeperSpots = [{ along: -131, side: -101 }, { along: 365, side: -163 }];
     trailTo(hero, curvePoints(HACK.x, HACK.y, hero.x, hero.y, 40), 0.15);
     state.movingStone = hero;
     state.sweepingNow = true;
@@ -433,6 +529,7 @@ function setupScene(name) {
       },
     ];
     state.message = 'END 5 · FROST ICE — hammer stone at the fork · vs SABLE · RIVAL 3 OF 4';
+    state.coach = 'SABLE: "Hold the line — sweep through the crack."';
   } else if (name === 'takeout') {
     state.end = 3;
     state.ice = iceForEnd(3);
@@ -443,10 +540,15 @@ function setupScene(name) {
     state.tier = 1;
     state.rival = RIVALS[0];
     state.rivalCard = {
-      rival: RIVALS[0], x: 56, y: 466,
-      record: 'TIER 1/4 · LOVES THE SMASH',
+      rival: RIVALS[0], x: 56, y: 176,
+      record: 'TIER 1/4 · DEEPENS CRACKS',
     };
-    state.cracks = [makeCrack(872, 386, 0.78, 300, 0.5)];
+    const deepCrack = makeCrack(872, 386, 0.78, 300, 0.5);
+    deepCrack.depth = 1; // Bruno spent his ice edit: deflection x2
+    state.cracks = [deepCrack];
+    state.iceEditUsed = { pink: false, blue: true };
+    state.scout = 'SCOUT · BRUNO plans: SMASH TAKEOUT — groove deepened ×2';
+    state.coach = 'BRUNO: "Deepen it. Let the groove do the work."';
     sceneStone('blue', 1052, 300);
     sceneStone('pink', 1012, 462);
     sceneStone('blue', 782, 562);
@@ -458,43 +560,45 @@ function setupScene(name) {
     trailTo(hero, curvePoints(HACK.x, HACK.y, hero.x, hero.y, -30), 0.3);
     state.movingStone = hero;
     state.sweepingNow = false;
-    state.banner = 'CRACKED ICE!';
     burst(872, 386, '#7feaff', 44, 300);
     burst(872, 386, '#ffffff', 24, 210);
     for (const p of state.particles) { p.x += p.vx * 0.16; p.y += p.vy * 0.16; }
-    state.message = 'END 3 · GLASS ICE — a heavy takeout fractures the sheet · vs BRUNO · RIVAL 1 OF 4';
+    state.message = 'END 3 · GLASS ICE — takeout cracks it, Bruno deepens · vs BRUNO · RIVAL 1 OF 4';
   } else if (name === 'late') {
+    // SEAL decision frame: pink to throw, four cracks down, the option cards
+    // open on the corridor crack with real-physics mini previews. Aim was
+    // searched so SEAL ends on the button and DEEPEN bends out (see tests).
     state.end = 7;
     state.ice = iceForEnd(7);
     state.score = { pink: 5, blue: 5 };
     state.hammer = 'pink';
-    state.thrown = { pink: 7, blue: 7 };
+    state.thrown = { pink: 6, blue: 7 };
     state.sweeps = { pink: 1, blue: 2 };
     state.tier = 4;
     state.rival = RIVALS[3];
+    const corridor = makeCrack(820, 470, 0.62, 280, 0.52);
     state.cracks = [
       makeCrack(720, 300, 0.5, 250, 0.44),
-      makeCrack(880, 478, -0.62, 280, 0.5),
+      corridor,
       makeCrack(986, 296, 0.9, 210, 0.4),
       makeCrack(636, 528, -0.4, 220, 0.38),
     ];
-    sceneStone('pink', 1022, 350);
-    sceneStone('blue', 1086, 428);
-    sceneStone('pink', 958, 462);
+    sceneStone('pink', 1010, 338);
+    sceneStone('blue', 1130, 470);
+    sceneStone('pink', 1020, 600);
     sceneStone('blue', 896, 322);
-    sceneStone('pink', 842, 552);
     sceneStone('blue', 784, 230);
-    const hero = sceneStone('pink', 656, 312, 250, 34, -1);
-    hero.scale = 1.18;
-    trailTo(hero, curvePoints(HACK.x, HACK.y, hero.x, hero.y, -52), 0.25);
-    state.movingStone = hero;
-    state.sweepingNow = true;
-    state.forecasts = [{
-      pts: forecast(world(), hero, true), color: '#22d3ee', chipFill: '#0e7490',
-      dashed: false, active: true, label: 'SWEEP HOLD', labelAt: 0.32, labelDy: -150,
-      verdict: 'hold',
-    }];
-    state.message = 'END 7 · DEEP BLUE ICE — four cracks down · vs VESPER · RIVAL 4 OF 4';
+    const last = sceneStone('pink', 600, 300);
+    last.scale = 1.18;
+    trailTo(last, curvePoints(HACK.x, HACK.y, last.x, last.y, -40), 0.25);
+    state.movingStone = null;
+    state.sweepingNow = false;
+    state.aim = { angle: 0.098, power: 470, spin: 1, charging: false, chargeDir: 1 };
+    state.phase = 'aim';
+    openIcePanel(corridor);
+    state.scout = 'SCOUT · VESPER plans: GAMBLE SMASH — will deepen if you seal';
+    state.coach = 'VESPER: "Seal it, then. I dare you."';
+    state.message = 'END 7 · DEEP BLUE ICE — seal or deepen? · vs VESPER · RIVAL 4 OF 4';
   } else if (name === 'final') {
     state.end = 8;
     state.ice = iceForEnd(8);
@@ -502,7 +606,7 @@ function setupScene(name) {
     state.hammer = 'blue';
     state.thrown = { pink: 8, blue: 8 };
     state.sweeps = { pink: 0, blue: 1 };
-    state.stats = { cracks: 11, sweeps: 14 };
+    state.stats = { cracks: 11, sweeps: 14, sealed: 2, deepened: 1 };
     state.tier = 4;
     state.rival = RIVALS[3];
     state.ladderLine = '4 RIVAL SKIPS DEFEATED — CHAMPION';
@@ -527,7 +631,8 @@ function setupScene(name) {
     sceneStone('pink', 548, 536);
     sceneStone('blue', 756, 612);
     state.phase = 'final';
-    state.message = 'PINK takes it 7–5 · vs VESPER · RIVAL 4 OF 4 — the last draw held its line.';
+    state.message = 'PINK takes it 7–5 · vs VESPER · RIVAL 4 OF 4 — sealed flat, held the line.';
+    state.coach = 'VESPER: "You sealed my line. Fair play."';
   }
 }
 
@@ -539,7 +644,7 @@ function frame(now) {
   const dt = Math.min(0.033, (now - last) / 1000);
   last = now;
   if (!shot) update(dt);
-  draw(g, state, now);
+  draw(g, state, shot ? 1000 : now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

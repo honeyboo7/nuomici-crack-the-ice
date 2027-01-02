@@ -16,28 +16,28 @@ export const RIVALS = [
     name: 'BRUNO', style: 'THE WRECKER', color: '#e2483d',
     tag: 'smashes first, reads the groove later',
     crackCost: 4, bias: { takeout: 26, draw: -6, guard: -10, freeze: -4 },
-    powerScale: 1.06, error: 0.02, angleError: 0.02,
+    powerScale: 1.06, error: 0.02, angleError: 0.02, iceEdit: 'deepen',
   },
   {
     name: 'WALLACE', style: 'THE WALL', color: '#7a5fd0',
     tag: 'guards the house, dares you to crack it open',
     crackCost: 34, bias: { guard: 78, draw: 8, takeout: -14, freeze: 10 },
-    powerScale: 0.98, error: 0.032, angleError: 0.012,
+    powerScale: 0.98, error: 0.032, angleError: 0.012, iceEdit: 'seal',
   },
   {
     name: 'SABLE', style: 'THE SURGEON', color: '#149e8c',
     tag: 'light hands, clean sheet, never wounds the ice',
     crackCost: 64, bias: { draw: 20, freeze: 16, guard: 6, takeout: -30 },
-    powerScale: 0.96, error: 0.02, angleError: 0.007,
+    powerScale: 0.96, error: 0.02, angleError: 0.007, iceEdit: 'seal-careful',
   },
   {
     name: 'VESPER', style: 'THE GAMBLER', color: '#d99413',
     tag: 'full-weight takeouts, lives with the bend',
     crackCost: 10, bias: { takeout: 34, draw: -10, guard: -16, freeze: -8 },
-    powerScale: 1.05, error: 0.03, angleError: 0.015,
+    powerScale: 1.05, error: 0.03, angleError: 0.015, iceEdit: 'deepen-when-losing',
   },
 ];
-import { makeStone, stepWorld, anyMoving, scoreEnd, countingStone } from './physics.js';
+import { makeStone, stepWorld, anyMoving, scoreEnd, countingStone, crackBlocked } from './physics.js';
 
 function cloneWorld(world) {
   const stones = world.stones.filter((s) => !s.dead).map((s) => ({
@@ -123,4 +123,63 @@ export function chooseThrow(world, team, rng, stonesLeft, rival = null) {
   best.power = clamp(best.power * scale * (1 + (rng() - 0.5) * err * 2), 200, 720);
   best.angle = clamp(best.angle, baseAngle - 0.32, baseAngle + 0.32);
   return best;
+}
+
+// SEAL / DEEPEN as personality: the same once-per-end ice edit, chosen four
+// different ways. Wallace seals the lane, Bruno deepens it, Sable only spends
+// hers when a strong crack sits in the draw corridor, Vesper deepens only
+// when behind. Pure selection — applying it goes through applyIceEdit, which
+// enforces the boundary rules.
+export function chooseIceEdit(world, team, rival = null, opts = {}) {
+  const used = world.iceEditUsed && world.iceEditUsed[team];
+  if (used) return null;
+  const open = world.cracks.filter((c) => !c.sealed && !crackBlocked(c, world.stones));
+  if (!open.length) return null;
+  const mid = (c) => ({ x: (c.x1 + c.x2) / 2, y: (c.y1 + c.y2) / 2 });
+  const nearHouse = [...open].sort(
+    (a, b) => dist(mid(a).x, mid(a).y, HOUSE.x, HOUSE.y)
+      - dist(mid(b).x, mid(b).y, HOUSE.x, HOUSE.y),
+  )[0];
+  const corridor = open.filter((c) => {
+    const m = mid(c);
+    return m.x > 520 && m.x < 980 && Math.abs(m.y - HOUSE.y) < 95;
+  });
+  const style = rival ? rival.iceEdit : 'seal-careful';
+  if (style === 'seal') return { action: 'seal', crack: nearHouse };
+  if (style === 'deepen') {
+    const target = open.find((c) => c.depth === 0 && c === nearHouse)
+      || open.find((c) => c.depth === 0);
+    return target ? { action: 'deepen', crack: target } : null;
+  }
+  if (style === 'deepen-when-losing') {
+    if ((opts.scoreDiff ?? 0) >= 0) return null;
+    const target = open.find((c) => c.depth === 0 && c === nearHouse)
+      || open.find((c) => c.depth === 0);
+    return target ? { action: 'deepen', crack: target } : null;
+  }
+  // seal-careful (Sable / default): only a strong corridor crack is worth it.
+  const strong = corridor.filter((c) => c.strength >= 0.44)
+    .sort((a, b) => b.strength - a.strength)[0];
+  return strong ? { action: 'seal', crack: strong } : null;
+}
+
+const INTENT_WORDS = {
+  takeout: 'SMASH TAKEOUT', draw: 'DRAW TO THE BUTTON',
+  guard: 'GUARD THE HOUSE', freeze: 'FREEZE ON',
+};
+
+// Scout line: reads the rival's real top-1 throw search and ice-edit plan,
+// so the intent shown is the intent played. `choice` may be passed in when
+// the caller already searched (the AI turn); otherwise it searches here.
+export function scoutLine(world, team, rival, rng, stonesLeft, opts = {}, choice = null) {
+  const edit = chooseIceEdit(world, team, rival, opts);
+  const plan = choice || chooseThrow(world, team, rng, stonesLeft, rival);
+  const name = rival ? rival.name : 'RIVAL';
+  let line = `SCOUT · ${name} plans: ${INTENT_WORDS[plan.kind] || plan.kind.toUpperCase()}`;
+  if (edit && rival && rival.name === 'VESPER' && edit.action === 'deepen') {
+    line += ' — will deepen if you seal';
+  } else if (edit) {
+    line += ` · will ${edit.action} the crack`;
+  }
+  return { line, edit, choice: plan };
 }
